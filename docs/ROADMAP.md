@@ -6,13 +6,22 @@ Cada fase só começa quando a anterior está em uso real na clínica piloto. Ca
 
 Pacientes, responsáveis, convênio e carteirinha · agenda por sala e profissional sem conflitos · sessões recorrentes · jornada (chegada, início, fim) · faltas, encaixes e reagendamentos · painel de faltas com impacto financeiro · 7 perfis · auditoria imutável · instaladores Docker, HTTPS e backup.
 
-Pendências pequenas da fase 1:
-- [ ] Edição de paciente (hoje só cadastro) e de contatos
-- [ ] Importação de planilha de pacientes (CSV)
-- [ ] Segundo fator (2FA) obrigatório para Proprietário e Financeiro
+### Fase 1 profissional (v0.2) — entregue
+
+- [x] Agenda visual: dia/semana/mês, colunas por profissional ou sala, cores, arrastar para remarcar, clicar para agendar
+- [x] Configurações completas: editar e desativar (sem apagar) usuários, profissionais, salas, serviços/preços, convênios, especialidades
+- [x] Edição e desativação de paciente; auditoria do antes e depois com filtros
+- [x] Importação de pacientes, histórico e agenda por planilha Excel/CSV (modelo, prévia, relatório de erros)
+- [x] App instalável no celular (PWA) e link de assinatura da agenda para Google Agenda/iPhone (ICS)
+- [x] Verificação em duas etapas (2FA) com códigos de recuperação
+- [x] Troca de senha obrigatória no primeiro acesso e após senha provisória
+
+Pendências:
+- [ ] Tornar o 2FA obrigatório por perfil (ex.: Proprietário, Administrador, Financeiro) via cliente.json
 - [ ] Redefinição de senha por e-mail
-- [ ] Visão semanal da agenda e disponibilidade de cada profissional
-- [ ] Troca de senha obrigatória no primeiro acesso
+- [ ] Horários de atendimento por profissional (disponibilidade e bloqueios na agenda)
+- [ ] Sincronização nos dois sentidos com o Google Agenda (hoje o celular só lê a agenda)
+- [ ] Importadores prontos para sistemas específicos, conforme o que cada cliente usa
 
 ## Fase 2 · Clínico e lembretes (v0.2) — 6 a 8 semanas
 

@@ -36,5 +36,11 @@ Todos os comandos rodam na pasta do projeto, no servidor do cliente.
 
 1. Desative usuários suspeitos.
 2. Consulte **Auditoria** para ver quem acessou o quê.
-3. Troque `SESSION_SECRET` no `.env` e reinicie (`docker compose ... up -d`): todos precisam entrar de novo.
+3. Troque `SESSION_SECRET` no `.env` e reinicie (`docker compose ... up -d`): todos precisam entrar de novo. Atenção: quem usa verificação em duas etapas precisa ativá-la de novo (o segredo é cifrado com essa chave); antes, desligue o 2FA dessas pessoas em Configurações > Usuários.
 4. A clínica, como controladora, avalia a comunicação à ANPD e aos pacientes (LGPD, art. 48).
+
+## Segurança dos usuários
+
+- **Senha esquecida**: Configurações > Usuários > Nova senha gera uma senha provisória; a pessoa troca no primeiro acesso.
+- **Celular perdido (2FA)**: a pessoa entra com um código de recuperação, ou o administrador usa Configurações > Usuários > Desligar 2FA.
+- **Link da agenda vazado**: a pessoa gera um link novo em Agenda no celular (o antigo para de funcionar). Ao desativar um usuário, o link dele também para.
