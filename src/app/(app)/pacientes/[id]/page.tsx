@@ -10,6 +10,10 @@ import { formatPhone } from "@/lib/contacts";
 import { formatCpf } from "@/lib/cpf";
 import { StatusBadge } from "@/components/status";
 import { togglePatient } from "../../actions/patients";
+import { WhatsAppButton, type WaTemplate } from "@/components/whatsapp-button";
+import { pickWhatsApp } from "@/lib/whatsapp";
+import { getClient } from "@/lib/branding";
+import { spDateOf, spMinutesOf, fmtHM } from "@/lib/calendar";
 import { ConfirmButton } from "@/components/confirm-button";
 
 const CONTACT_LABEL = { TELEFONE: "Telefone", WHATSAPP: "WhatsApp", INSTAGRAM: "Instagram", FACEBOOK: "Facebook", EMAIL: "E-mail" };
@@ -41,6 +45,12 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
   const showMoney = can(user.role, "absences:financial");
   const canSchedule = can(user.role, "schedule:write");
   const canEdit = can(user.role, "patients:write");
+  const wa = {
+    contact: pickWhatsApp(patient.contacts, patient.guardians),
+    clinic: getClient().nomeCurto,
+    templates: (await db.messageTemplate.findMany({ where: { active: true }, orderBy: { name: "asc" } })).map((t) => ({ key: t.key, name: t.name, body: t.body })),
+    patientName: patient.name,
+  };
 
   return (
     <div className="space-y-4">
@@ -123,11 +133,11 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
 
       <div className="card">
         <h2 className="h2">Próximos atendimentos</h2>
-        <AppointmentTable rows={upcoming} canSchedule={canSchedule} patientId={patient.id} />
+        <AppointmentTable rows={upcoming} canSchedule={canSchedule} patientId={patient.id} wa={wa} />
       </div>
       <div className="card">
         <h2 className="h2">Histórico</h2>
-        <AppointmentTable rows={history} canSchedule={canSchedule} patientId={patient.id} />
+        <AppointmentTable rows={history} canSchedule={canSchedule} patientId={patient.id} wa={wa} />
       </div>
       {patient.notes && <div className="card text-sm"><h2 className="h2">Observações</h2>{patient.notes}</div>}
     </div>
@@ -136,7 +146,9 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
 
 type Row = Awaited<ReturnType<typeof db.appointment.findMany<{ include: { professional: true; room: true; service: true; compensatedBy: true; compensates: true } }>>>[number];
 
-function AppointmentTable({ rows, canSchedule, patientId }: { rows: Row[]; canSchedule: boolean; patientId: string }) {
+type Wa = { contact: { phone: string; to: string | null } | null; clinic: string; templates: WaTemplate[]; patientName: string };
+
+function AppointmentTable({ rows, canSchedule, patientId, wa }: { rows: Row[]; canSchedule: boolean; patientId: string; wa: Wa }) {
   if (rows.length === 0) return <p className="text-sm text-gray-500">Nenhum.</p>;
   return (
     <table className="table">
@@ -150,6 +162,16 @@ function AppointmentTable({ rows, canSchedule, patientId }: { rows: Row[]; canSc
             <td>{a.room.name}</td>
             <td><StatusBadge status={a.status} /> <span className="text-xs text-gray-500">{absenceLabel(a)}</span></td>
             <td className="space-x-1 whitespace-nowrap">
+              {wa.templates.length > 0 && ["AGENDADO", "CONFIRMADO", "FALTOU"].includes(a.status) && (
+                <WhatsAppButton
+                  appointmentId={a.id}
+                  phone={wa.contact?.phone ?? null}
+                  to={wa.contact?.to}
+                  templates={wa.templates}
+                  suggested={a.status === "FALTOU" ? "falta" : a.status === "AGENDADO" ? "confirmacao" : "lembrete"}
+                  vars={{ paciente: wa.patientName, responsavel: wa.contact?.to, data: spDateOf(a.startsAt), hora: fmtHM(spMinutesOf(a.startsAt)), profissional: a.professional.name, servico: a.service.name, sala: a.room.name, clinica: wa.clinic }}
+                />
+              )}
               {canSchedule && a.status === "FALTOU" && !a.compensatedBy && (
                 <Link className="btn-ghost" href={`/agenda?paciente=${patientId}&compensa=${a.id}`}>Agendar encaixe</Link>
               )}

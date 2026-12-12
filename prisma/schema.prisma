@@ -241,3 +241,13 @@ model AuditLog {
 
   @@index([entity, entityId])
 }
+
+// Modelos de mensagem de WhatsApp (abertos no WhatsApp do usuário via link wa.me; nada é enviado automaticamente)
+model MessageTemplate {
+  id        String   @id @default(cuid())
+  key       String   @unique // confirmacao, lembrete, encaixe ou personalizado
+  name      String
+  body      String
+  active    Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}

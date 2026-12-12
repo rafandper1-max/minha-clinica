@@ -10,6 +10,7 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { ClientConfigSchema } from "../src/lib/client-config";
+import { DEFAULT_TEMPLATES } from "../src/lib/whatsapp";
 
 const db = new PrismaClient();
 
@@ -57,6 +58,11 @@ async function main() {
     await db.insuranceProvider.upsert({
       where: { name: c.nome }, create: { name: c.nome, ansCode: c.registroAns }, update: { ansCode: c.registroAns },
     });
+  }
+
+  // Modelos de mensagem de WhatsApp: cria os que faltam, sem mexer nos que a clínica editou
+  for (const t of DEFAULT_TEMPLATES) {
+    await db.messageTemplate.upsert({ where: { key: t.key }, create: t, update: {} });
   }
 
   const owner = await db.user.findUnique({ where: { email: cfg.proprietario.email.toLowerCase() } });

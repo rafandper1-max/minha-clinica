@@ -352,3 +352,37 @@ export async function toggleSpecialty(sid: string): Promise<SetupState> {
   await audit(admin.id, s.active ? "desativar" : "reativar", "Specialty", sid, { active: { de: s.active, para: !s.active } });
   return done(s.active ? "Especialidade desativada." : "Especialidade reativada.");
 }
+
+/* ============================ Mensagens de WhatsApp ============================ */
+
+const TemplateSchema = z.object({
+  id,
+  name: z.string().trim().min(3, "Dê um nome ao modelo"),
+  body: z.string().trim().min(10, "Escreva o texto da mensagem").max(1500, "Mensagem muito longa"),
+});
+
+export async function saveTemplate(_prev: SetupState, form: FormData): Promise<SetupState> {
+  const admin = await requireUser("setup:write");
+  const parsed = TemplateSchema.safeParse(fields(form));
+  if (!parsed.success) return { ok: false, message: firstError(parsed.error) };
+  const { id: tid, ...data } = parsed.data;
+  if (!tid) {
+    const t = await db.messageTemplate.create({ data: { ...data, key: `modelo-${crypto.randomBytes(4).toString("hex")}` } });
+    await audit(admin.id, "criar", "MessageTemplate", t.id, data);
+    return done("Modelo criado.");
+  }
+  const before = await db.messageTemplate.findUnique({ where: { id: tid } });
+  if (!before) return { ok: false, message: "Modelo não encontrado." };
+  await db.messageTemplate.update({ where: { id: tid }, data });
+  await audit(admin.id, "editar", "MessageTemplate", tid, changes(before, data, ["name", "body"]));
+  return done("Modelo salvo.");
+}
+
+export async function toggleTemplate(tid: string): Promise<SetupState> {
+  const admin = await requireUser("setup:write");
+  const t = await db.messageTemplate.findUnique({ where: { id: tid } });
+  if (!t) return { ok: false, message: "Modelo não encontrado." };
+  await db.messageTemplate.update({ where: { id: tid }, data: { active: !t.active } });
+  await audit(admin.id, t.active ? "desativar" : "reativar", "MessageTemplate", tid, { active: { de: t.active, para: !t.active } });
+  return done(t.active ? "Modelo desativado." : "Modelo reativado.");
+}

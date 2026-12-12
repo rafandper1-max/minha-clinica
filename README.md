@@ -11,6 +11,7 @@ Primeiro cliente: Instituto de Fonoaudiologia Inayara de Carvalho Curti (Ribeir�
 - **Importação** de pacientes, histórico e agenda por planilha Excel/CSV ([docs/IMPORTACAO.md](docs/IMPORTACAO.md))
 - **Celular**: app instalável (PWA) e link da agenda para Google Agenda/iPhone
 - **Verificação em duas etapas** (app autenticador) com códigos de recuperação
+- **WhatsApp sem API**: botão na agenda e na ficha abre o WhatsApp de quem clicou com a mensagem pronta (confirmação, lembrete, encaixe, falta); modelos editáveis em Configurações
 
 - Login com 7 perfis (Proprietário, Administrador, Secretária, Psicólogo, Fonoaudiólogo, Financeiro, Auditoria)
 - Cadastro de pacientes: dados pessoais, contatos, responsável legal e financeiro, convênio e carteirinha com validade, consentimento LGPD

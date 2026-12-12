@@ -15,6 +15,7 @@ Pacientes, responsáveis, convênio e carteirinha · agenda por sala e profissio
 - [x] App instalável no celular (PWA) e link de assinatura da agenda para Google Agenda/iPhone (ICS)
 - [x] Verificação em duas etapas (2FA) com códigos de recuperação
 - [x] Troca de senha obrigatória no primeiro acesso e após senha provisória
+- [x] Botão de WhatsApp por link (wa.me) com modelos editáveis; o envio automático pela API oficial continua na fase 2
 
 Pendências:
 - [ ] Tornar o 2FA obrigatório por perfil (ex.: Proprietário, Administrador, Financeiro) via cliente.json

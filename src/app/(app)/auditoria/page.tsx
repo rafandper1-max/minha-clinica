@@ -6,21 +6,23 @@ import { brl, dayRangeSP, fmtDateTime } from "@/lib/format";
 
 const ENTITY_LABEL: Record<string, string> = {
   Appointment: "Atendimento", Patient: "Paciente", User: "Usuário", Professional: "Profissional", Room: "Sala",
-  Service: "Serviço", InsuranceProvider: "Convênio", Specialty: "Especialidade", Import: "Importação",
+  Service: "Serviço", InsuranceProvider: "Convênio", Specialty: "Especialidade", Import: "Importação", MessageTemplate: "Modelo de mensagem",
 };
 const ACTION_LABEL: Record<string, string> = {
   criar: "criou", editar: "editou", desativar: "desativou", reativar: "reativou", visualizar: "visualizou",
   agendar: "agendou", remarcar: "remarcou", confirmar: "confirmou", chegou: "registrou chegada", iniciar: "iniciou",
   finalizar: "finalizou", faltou: "registrou falta", cancelar: "cancelou", login: "entrou no sistema",
   login_falhou: "tentativa de login falhou", trocar_senha: "trocou a senha", redefinir_senha: "redefiniu a senha",
-  importar: "importou", ativar_2fa: "ativou a verificação em duas etapas", desativar_2fa: "desativou a verificação em duas etapas",
+  importar: "importou", whatsapp: "abriu WhatsApp para", "2fa_falhou": "errou o código de 2 etapas", "2fa_recuperacao": "usou código de recuperação",
+  criar_link_calendario: "criou link de agenda", trocar_link_calendario: "trocou link de agenda", desativar_link_calendario: "desativou link de agenda",
+  novos_codigos_recuperacao: "gerou novos códigos de recuperação", ativar_2fa: "ativou a verificação em duas etapas", desativar_2fa: "desativou a verificação em duas etapas",
 };
 const FIELD_LABEL: Record<string, string> = {
   name: "nome", email: "e-mail", role: "perfil", active: "situação", color: "cor", description: "descrição",
   councilNumber: "nº conselho", council: "conselho", specialtyId: "especialidade", durationMin: "duração",
   priceCents: "preço", tussCode: "TUSS", ansCode: "registro ANS", startsAt: "horário", professionalId: "profissional",
   roomId: "sala", cpf: "CPF", rg: "RG", birthDate: "nascimento", address: "endereço", alerts: "alerta", notes: "observações",
-  consentLgpdAt: "consentimento LGPD", contatos: "contatos", responsavel: "responsável", convenio: "convênio",
+  consentLgpdAt: "consentimento LGPD", contatos: "contatos", responsavel: "responsável", convenio: "convênio", body: "texto", modelo: "modelo",
 };
 
 type Search = { entidade?: string; usuario?: string; de?: string; ate?: string; registro?: string };

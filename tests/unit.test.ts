@@ -188,3 +188,18 @@ describe("verificação em duas etapas (TOTP)", async () => {
     expect(t.hashRecovery(c.toLowerCase())).toBe(t.hashRecovery(c));
   });
 });
+
+describe("mensagens de WhatsApp", async () => {
+  const w = await import("@/lib/whatsapp");
+  it("preenche o modelo e monta o link wa.me", () => {
+    const txt = w.fillTemplate("Olá, {primeiro_nome}! {dia_semana}, {data}, às {hora} com {profissional}. {x}", {
+      paciente: "Maria Souza", data: "2026-12-14", hora: "14:00", profissional: "Ana", servico: "", sala: "", clinica: "C",
+    });
+    expect(txt).toBe("Olá, Maria! segunda-feira, 14/12, às 14:00 com Ana. {x}");
+    expect(w.waLink("55 16 99999-1234", "oi já")).toBe("https://wa.me/5516999991234?text=oi%20j%C3%A1");
+  });
+  it("usa o número do responsável quando o paciente não tem", () => {
+    expect(w.pickWhatsApp([], [{ name: "Mãe", phone: "5516999990001", isLegal: true }])).toEqual({ phone: "5516999990001", to: "Mãe" });
+    expect(w.pickWhatsApp([{ kind: "WHATSAPP", value: "5516988887777" }], [])).toEqual({ phone: "5516988887777", to: null });
+  });
+});

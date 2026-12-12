@@ -4,9 +4,10 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { can, ROLE_LABEL } from "@/lib/permissions";
 import { brl } from "@/lib/format";
+import { PLACEHOLDERS } from "@/lib/whatsapp";
 import {
   resetUserPassword, resetUserTwoFactor, saveInsurance, saveProfessional, saveRoom, saveService, saveSpecialty, saveUser,
-  toggleInsurance, toggleProfessional, toggleRoom, toggleService, toggleSpecialty, toggleUser,
+  toggleInsurance, toggleProfessional, toggleRoom, toggleService, toggleSpecialty, toggleUser, saveTemplate, toggleTemplate,
 } from "../actions/setup";
 import { CrudTable, type FieldDef } from "./crud-table";
 
@@ -17,6 +18,7 @@ const TABS = [
   ["servicos", "Serviços e preços"],
   ["convenios", "Convênios"],
   ["especialidades", "Especialidades"],
+  ["mensagens", "Mensagens WhatsApp"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -54,6 +56,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       {tab === "servicos" && <Services specOptions={specOptions} />}
       {tab === "convenios" && <Insurances />}
       {tab === "especialidades" && <Specialties />}
+      {tab === "mensagens" && <Templates />}
     </div>
   );
 }
@@ -227,6 +230,33 @@ async function Specialties() {
         id: s.id, active: s.active,
         cells: k([<><Dot color={s.color} />{s.name}</>, s._count.professionals, s._count.services]),
         values: { name: s.name, color: s.color },
+      }))}
+    />
+  );
+}
+
+async function Templates() {
+  const templates = await db.messageTemplate.findMany({ orderBy: { name: "asc" } });
+  return (
+    <CrudTable
+      title="Mensagens de WhatsApp"
+      description="Textos prontos usados no botão WhatsApp da agenda e da ficha. O sistema abre o WhatsApp de quem clicou com a mensagem preenchida; a pessoa confere e envia. Nada é enviado automaticamente."
+      noun="modelo"
+      createLabel="+ Novo modelo"
+      columns={["Modelo", "Texto"]}
+      fields={[
+        { name: "name", label: "Nome do modelo", required: true, wide: true },
+        {
+          name: "body", label: "Mensagem", type: "textarea", required: true,
+          help: `Campos que o sistema preenche: ${PLACEHOLDERS.map(([k, d]) => `${k} (${d})`).join(", ")}.`,
+        },
+      ]}
+      save={saveTemplate}
+      toggle={toggleTemplate}
+      rows={templates.map((t) => ({
+        id: t.id, active: t.active,
+        cells: k([t.name, <span key="b" className="line-clamp-2 text-xs text-gray-600">{t.body}</span>]),
+        values: { name: t.name, body: t.body },
       }))}
     />
   );

@@ -5,6 +5,7 @@ import { getClient } from "@/lib/branding";
 import { dayRangeSP, fmtDate, fmtTime, todaySP } from "@/lib/format";
 import { parseHM, spDateOf, spMinutesOf, viewRange, type CalendarView, type ColorBy, type GroupBy } from "@/lib/calendar";
 import { formatCpf } from "@/lib/cpf";
+import { pickWhatsApp } from "@/lib/whatsapp";
 import { CalendarBoard } from "./calendar-board";
 import type { CalendarProps, CalEvent } from "./types";
 
@@ -19,7 +20,8 @@ const pick = <T extends string>(value: string | undefined, allowed: readonly T[]
 export default async function Agenda({ searchParams }: { searchParams: Promise<Search> }) {
   const user = await requireUser("schedule:read");
   const sp = await searchParams;
-  const cfg = getClient().agenda;
+  const client = getClient();
+  const cfg = client.agenda;
   const today = todaySP();
   const date = sp.data && /^\d{4}-\d{2}-\d{2}$/.test(sp.data) ? sp.data : today;
   const view = pick<CalendarView>(sp.v, ["dia", "semana", "mes"], "dia");
@@ -49,12 +51,16 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
         ...(filterRoom ? { roomId: filterRoom } : {}),
         ...appointmentScope(user),
       },
-      include: { patient: true, professional: { include: { specialty: true } }, room: true, service: true, insurance: true },
+      include: {
+        patient: { include: { contacts: true, guardians: true } },
+        professional: { include: { specialty: true } }, room: true, service: true, insurance: true,
+      },
       orderBy: { startsAt: "asc" },
     }),
   ]);
 
   const events: CalEvent[] = appts.map((a) => {
+    const wa = pickWhatsApp(a.patient.contacts, a.patient.guardians);
     const startMin = spMinutesOf(a.startsAt);
     const sameDay = spDateOf(a.endsAt) === spDateOf(a.startsAt);
     return {
@@ -80,6 +86,8 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
       arrivedAt: a.arrivedAt?.toISOString() ?? null,
       startedAt: a.startedAt?.toISOString() ?? null,
       finishedAt: a.finishedAt?.toISOString() ?? null,
+      phone: wa?.phone ?? null,
+      phoneTo: wa?.to ?? null,
     };
   });
 
@@ -97,7 +105,10 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
     const [patients, services, providers] = await Promise.all([
       db.patient.findMany({
         where: { ...patientScope(user), active: true },
-        select: { id: true, name: true, cpf: true, birthDate: true },
+        select: {
+          id: true, name: true, cpf: true, birthDate: true,
+          contacts: { select: { kind: true, value: true } }, guardians: { select: { name: true, phone: true, isLegal: true } },
+        },
         orderBy: { name: "asc" },
       }),
       db.service.findMany({ where: { active: true }, include: { specialty: true }, orderBy: { name: "asc" } }),
@@ -109,6 +120,8 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
       patients: patients.map((p) => ({
         id: p.id,
         name: p.name,
+        phone: pickWhatsApp(p.contacts, p.guardians)?.phone ?? null,
+        phoneTo: pickWhatsApp(p.contacts, p.guardians)?.to ?? null,
         hint: [p.cpf && `CPF ${formatCpf(p.cpf)}`, p.birthDate && `nasc. ${fmtDate(p.birthDate)}`].filter(Boolean).join(" · "),
       })),
       services: services.map((s) => ({ id: s.id, name: `${s.name} · ${s.specialty.name} (${s.durationMin} min)`, durationMin: s.durationMin, specialty: s.specialty.name })),
@@ -140,6 +153,10 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
     specialties: specialties.map((s) => ({ id: s.id, name: s.name, color: s.color })),
     canWrite,
     canAttend: can(user.role, "attendance:update"),
+    wa: {
+      clinic: client.nomeCurto,
+      templates: (await db.messageTemplate.findMany({ where: { active: true }, orderBy: { name: "asc" } })).map((t) => ({ key: t.key, name: t.name, body: t.body })),
+    },
     form,
   };
   return <CalendarBoard {...props} />;

@@ -4,6 +4,7 @@ import { useActionState, useEffect, useMemo, useState, useTransition } from "rea
 import { canMove, fmtHM, MONTHS, WEEKDAY_SHORT, weekday } from "@/lib/calendar";
 import { StatusBadge } from "@/components/status";
 import { AttendanceButtons } from "@/components/attendance-buttons";
+import { WhatsAppButton } from "@/components/whatsapp-button";
 import { rescheduleAppointment, scheduleAppointment, type ActionResult } from "../actions/appointments";
 import type { CalEvent, CalendarProps, Opt, Resource } from "./types";
 
@@ -44,9 +45,13 @@ export function NewAppointmentDialog(props: {
   professionals: Resource[];
   rooms: Resource[];
   initial: { date: string; time?: string; professionalId?: string; roomId?: string };
+  wa: CalendarProps["wa"];
   onClose: () => void;
 }) {
   const preset = props.form.preset;
+  const [patientId, setPatientId] = useState(preset?.patientId ?? "");
+  const [when, setWhen] = useState({ date: props.initial.date, time: props.initial.time ?? "" });
+  const [roomId, setRoomId] = useState(props.initial.roomId ?? preset?.roomId ?? "");
   const [state, action, pending] = useActionState<ActionResult, FormData>(scheduleAppointment, null);
   const single = !!(preset?.compensatesId || preset?.rescheduledFromId);
   const [profId, setProfId] = useState(props.initial.professionalId ?? preset?.professionalId ?? "");
@@ -70,6 +75,10 @@ export function NewAppointmentDialog(props: {
     </div>
   );
 
+  const chosenPatient = props.form.patients.find((p) => p.id === patientId);
+  const offer = chosenPatient && when.date && when.time && props.wa.templates.length
+    ? { patient: chosenPatient, prof: props.professionals.find((p) => p.id === profId)?.name ?? "", room: props.rooms.find((r) => r.id === roomId)?.name ?? "" }
+    : null;
   return (
     <Modal title="Novo agendamento" onClose={props.onClose} wide>
       <form action={action} className="grid gap-3 sm:grid-cols-2">
@@ -77,7 +86,7 @@ export function NewAppointmentDialog(props: {
         {preset?.compensatesId && <input type="hidden" name="compensatesId" value={preset.compensatesId} />}
         {preset?.rescheduledFromId && <input type="hidden" name="rescheduledFromId" value={preset.rescheduledFromId} />}
         <div className="sm:col-span-2">
-          <PatientPicker patients={props.form.patients} defaultId={preset?.patientId} />
+          <PatientPicker patients={props.form.patients} defaultId={preset?.patientId} onChange={setPatientId} />
         </div>
         <div>
           <label className="label" htmlFor="n-professionalId">Profissional</label>
@@ -87,15 +96,21 @@ export function NewAppointmentDialog(props: {
           </select>
         </div>
         {sel("serviceId", "Serviço", services.length ? services : props.form.services, preset?.serviceId)}
-        {sel("roomId", "Sala", props.rooms, props.initial.roomId ?? preset?.roomId)}
+        <div>
+          <label className="label" htmlFor="n-roomId">Sala</label>
+          <select className="input" id="n-roomId" name="roomId" value={roomId} onChange={(e) => setRoomId(e.target.value)} required>
+            <option value="">Selecione…</option>
+            {props.rooms.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+        </div>
         {sel("insuranceId", "Convênio", props.form.providers, preset?.insuranceId, false, "Particular")}
         <div>
           <label className="label" htmlFor="n-date">Data</label>
-          <input className="input" id="n-date" name="date" type="date" defaultValue={props.initial.date} required />
+          <input className="input" id="n-date" name="date" type="date" value={when.date} onChange={(e) => setWhen({ ...when, date: e.target.value })} required />
         </div>
         <div>
           <label className="label" htmlFor="n-time">Hora</label>
-          <input className="input" id="n-time" name="time" type="time" step={300} defaultValue={props.initial.time} required />
+          <input className="input" id="n-time" name="time" type="time" step={300} value={when.time} onChange={(e) => setWhen({ ...when, time: e.target.value })} required />
         </div>
         {!single && (
           <div>
@@ -113,13 +128,27 @@ export function NewAppointmentDialog(props: {
           <button type="button" className="btn-ghost px-3 text-sm" onClick={props.onClose}>Fechar</button>
           <Link href="/pacientes/novo" className="ml-auto self-center text-xs text-gray-500 hover:underline">Paciente novo? Cadastrar</Link>
         </div>
+        {offer && (
+          <div className="border-t border-gray-100 pt-2 sm:col-span-2">
+            <p className="mb-1 text-xs text-gray-500">Antes de agendar, quer oferecer este horário ao paciente?</p>
+            <WhatsAppButton
+              inline
+              patientId={offer.patient.id}
+              phone={offer.patient.phone ?? null}
+              to={offer.patient.phoneTo}
+              templates={props.wa.templates}
+              suggested="encaixe"
+              vars={{ paciente: offer.patient.name, responsavel: offer.patient.phoneTo, data: when.date, hora: when.time, profissional: offer.prof, servico: "", sala: offer.room, clinica: props.wa.clinic }}
+            />
+          </div>
+        )}
       </form>
     </Modal>
   );
 }
 
 /** Busca de paciente por nome ou CPF, com lista de sugestões. */
-function PatientPicker({ patients, defaultId }: { patients: (Opt & { hint?: string })[]; defaultId?: string }) {
+function PatientPicker({ patients, defaultId, onChange }: { patients: (Opt & { hint?: string })[]; defaultId?: string; onChange?: (id: string) => void }) {
   const initial = patients.find((p) => p.id === defaultId);
   const [query, setQuery] = useState(initial?.name ?? "");
   const [chosen, setChosen] = useState<string>(initial?.id ?? "");
@@ -141,7 +170,7 @@ function PatientPicker({ patients, defaultId }: { patients: (Opt & { hint?: stri
         placeholder="Digite o nome ou CPF…"
         autoComplete="off"
         value={query}
-        onChange={(e) => { setQuery(e.target.value); setChosen(""); setOpen(true); }}
+        onChange={(e) => { setQuery(e.target.value); setChosen(""); onChange?.(""); setOpen(true); }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         required
@@ -156,7 +185,7 @@ function PatientPicker({ patients, defaultId }: { patients: (Opt & { hint?: stri
                 type="button"
                 className="w-full px-3 py-1.5 text-left text-sm hover:bg-gray-50"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => { setChosen(p.id); setQuery(p.name); setOpen(false); }}
+                onClick={() => { setChosen(p.id); onChange?.(p.id); setQuery(p.name); setOpen(false); }}
               >
                 {p.name}
                 {p.hint && <span className="ml-2 text-xs text-gray-500">{p.hint}</span>}
@@ -177,6 +206,7 @@ export function EventDialog(props: {
   canAttend: boolean;
   professionals: Resource[];
   rooms: Resource[];
+  wa: CalendarProps["wa"];
   onClose: () => void;
 }) {
   const { ev } = props;
@@ -214,6 +244,18 @@ export function EventDialog(props: {
 
         <div className="flex flex-wrap gap-2 border-t border-gray-100 pt-3">
           <Link className="btn-ghost px-3 py-1.5 text-sm" href={`/pacientes/${ev.patientId}`}>Abrir ficha</Link>
+          {props.wa.templates.length > 0 && (
+            <WhatsAppButton
+              size="md"
+              inline
+              appointmentId={ev.id}
+              phone={ev.phone}
+              to={ev.phoneTo}
+              templates={props.wa.templates}
+              suggested={ev.status === "FALTOU" ? "falta" : ev.status === "AGENDADO" ? "confirmacao" : "lembrete"}
+              vars={{ paciente: ev.patientName, responsavel: ev.phoneTo, data: ev.date, hora: fmtHM(ev.startMin), profissional: ev.professionalName, servico: ev.serviceName, sala: ev.roomName, clinica: props.wa.clinic }}
+            />
+          )}
           {props.canWrite && canMove(ev) && !moving && (
             <button type="button" className="btn-ghost px-3 py-1.5 text-sm" onClick={() => setMoving(true)}>Remarcar</button>
           )}

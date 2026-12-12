@@ -25,6 +25,8 @@ export type CalEvent = {
   arrivedAt: string | null;
   startedAt: string | null;
   finishedAt: string | null;
+  phone: string | null; // WhatsApp do paciente ou do responsável
+  phoneTo: string | null; // nome do responsável, quando o número é dele
 };
 
 export type Resource = { id: string; name: string; color?: string; sub?: string };
@@ -47,9 +49,10 @@ export type CalendarProps = {
   specialties: Resource[];
   canWrite: boolean;
   canAttend: boolean;
+  wa: { clinic: string; templates: { key: string; name: string; body: string }[] };
   /** Dados do formulário de novo agendamento (só para quem pode agendar). */
   form: null | {
-    patients: (Opt & { hint?: string })[];
+    patients: (Opt & { hint?: string; phone?: string | null; phoneTo?: string | null })[];
     services: (Opt & { durationMin: number; specialty: string })[];
     providers: Opt[];
     preset?: {

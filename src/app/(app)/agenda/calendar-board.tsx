@@ -144,10 +144,10 @@ export function CalendarBoard(props: CalendarProps) {
       <Legend {...props} />
 
       {newAt && props.form && (
-        <NewAppointmentDialog form={props.form} professionals={props.professionals} rooms={props.rooms} initial={newAt} onClose={closeNew} />
+        <NewAppointmentDialog wa={props.wa} form={props.form} professionals={props.professionals} rooms={props.rooms} initial={newAt} onClose={closeNew} />
       )}
       {opened && (
-        <EventDialog ev={opened} canWrite={props.canWrite} canAttend={props.canAttend} professionals={props.professionals} rooms={props.rooms} onClose={closeOpen} />
+        <EventDialog ev={opened} wa={props.wa} canWrite={props.canWrite} canAttend={props.canAttend} professionals={props.professionals} rooms={props.rooms} onClose={closeOpen} />
       )}
       {move && (
         <ConfirmMoveDialog ev={move.ev} target={move.target} professionals={props.professionals} rooms={props.rooms} onClose={closeMove} />

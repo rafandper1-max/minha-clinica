@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { appointmentScope, requireUser } from "@/lib/auth";
+import { appointmentScope, patientScope, requireUser } from "@/lib/auth";
 import { spDateTime } from "@/lib/format";
 import { createAppointments, moveAppointment, ScheduleConflictError, weeklyDates } from "@/lib/scheduling";
 import { fmtDateTime } from "@/lib/format";
@@ -114,5 +114,17 @@ export async function rescheduleAppointment(input: {
     }
     if (err instanceof Error && err.message.startsWith("Só é possível")) return { ok: false, message: err.message };
     throw err;
+  }
+}
+
+/** Registra na auditoria que alguém abriu o WhatsApp com uma mensagem para o paciente. */
+export async function logWhatsApp(template: string, ref: { appointmentId?: string; patientId?: string }) {
+  const user = await requireUser("schedule:read");
+  if (ref.appointmentId) {
+    const appt = await db.appointment.findFirst({ where: { id: ref.appointmentId, ...appointmentScope(user) }, select: { id: true } });
+    if (appt) await audit(user.id, "whatsapp", "Appointment", appt.id, { modelo: template });
+  } else if (ref.patientId) {
+    const p = await db.patient.findFirst({ where: { id: ref.patientId, ...patientScope(user) }, select: { id: true } });
+    if (p) await audit(user.id, "whatsapp", "Patient", p.id, { modelo: template });
   }
 }
