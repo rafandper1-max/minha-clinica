@@ -167,3 +167,24 @@ describe("assinatura de calendário (ICS)", async () => {
     expect(ics.split("\r\n").every((l) => Buffer.byteLength(l) <= 75)).toBe(true);
   });
 });
+
+describe("verificação em duas etapas (TOTP)", async () => {
+  const t = await import("@/lib/totp");
+  it("segue o vetor de teste da RFC 6238 e aceita 30 s de diferença", () => {
+    const secret = t.base32Encode(Buffer.from("12345678901234567890"));
+    expect(t.hotp(Buffer.from("12345678901234567890"), 1, 8)).toBe("94287082"); // T = 59 s
+    const now = 1_700_000_000_000;
+    const code = t.hotp(t.base32Decode(secret), Math.floor(now / 30000));
+    expect(t.verifyTotp(secret, code, now)).toBe(true);
+    expect(t.verifyTotp(secret, code, now + 30_000)).toBe(true);
+    expect(t.verifyTotp(secret, code, now + 120_000)).toBe(false);
+  });
+  it("cifra o segredo e confere códigos de recuperação", () => {
+    process.env.SESSION_SECRET ??= "x".repeat(40);
+    const sealed = t.sealSecret("ABCDEF");
+    expect(sealed).not.toContain("ABCDEF");
+    expect(t.openSecret(sealed)).toBe("ABCDEF");
+    const [c] = t.newRecoveryCodes(1);
+    expect(t.hashRecovery(c.toLowerCase())).toBe(t.hashRecovery(c));
+  });
+});

@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { can, ROLE_LABEL } from "@/lib/permissions";
 import { brl } from "@/lib/format";
 import {
-  resetUserPassword, saveInsurance, saveProfessional, saveRoom, saveService, saveSpecialty, saveUser,
+  resetUserPassword, resetUserTwoFactor, saveInsurance, saveProfessional, saveRoom, saveService, saveSpecialty, saveUser,
   toggleInsurance, toggleProfessional, toggleRoom, toggleService, toggleSpecialty, toggleUser,
 } from "../actions/setup";
 import { CrudTable, type FieldDef } from "./crud-table";
@@ -85,13 +85,16 @@ async function Users({ currentId, isOwner, specOptions }: { currentId: string; i
       fields={fields}
       save={saveUser}
       toggle={toggleUser}
-      extra={{ label: "Nova senha", confirm: "Gerar uma nova senha provisória para esta pessoa? A senha atual deixa de funcionar.", action: resetUserPassword }}
+      extra={[
+        { label: "Nova senha", confirm: "Gerar uma nova senha provisória para esta pessoa? A senha atual deixa de funcionar.", action: resetUserPassword },
+        { label: "Desligar 2FA", confirm: "Desligar a verificação em duas etapas desta pessoa (por exemplo, se ela perdeu o celular)? Ela poderá ativar de novo em Minha conta.", action: resetUserTwoFactor },
+      ]}
       rows={users.map((u) => ({
         id: u.id,
         active: u.active,
         locked: u.role === "PROPRIETARIO" && !isOwner ? "Só o proprietário altera outro proprietário" : undefined,
         cells: k([
-          <>{u.name}{u.id === currentId && <span className="ml-1 text-xs text-gray-400">(você)</span>}{u.mustChangePassword && <span className="ml-1 rounded bg-amber-50 px-1 text-[10px] text-amber-700">senha provisória</span>}</>,
+          <>{u.name}{u.id === currentId && <span className="ml-1 text-xs text-gray-400">(você)</span>}{u.mustChangePassword && <span className="ml-1 rounded bg-amber-50 px-1 text-[10px] text-amber-700">senha provisória</span>}{u.totpEnabledAt && <span className="ml-1 rounded bg-lime-50 px-1 text-[10px] text-lime-800" title="Verificação em duas etapas ativa">2FA</span>}</>,
           u.email,
           ROLE_LABEL[u.role],
           u.professional ? <><Dot color={u.professional.color} />{u.professional.council} {u.professional.councilNumber} · {u.professional.specialty.name}</> : "—",

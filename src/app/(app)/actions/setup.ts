@@ -140,6 +140,18 @@ export async function resetUserPassword(userId: string): Promise<SetupState> {
   return done(`Nova senha provisória de ${u.name}: ${temp} (a pessoa troca no próximo acesso).`);
 }
 
+/** Para quem perdeu o celular: desliga a verificação em duas etapas (a pessoa ativa de novo depois). */
+export async function resetUserTwoFactor(userId: string): Promise<SetupState> {
+  const admin = await requireUser("users:manage");
+  const u = await db.user.findUnique({ where: { id: userId } });
+  if (!u) return { ok: false, message: "Usuário não encontrado." };
+  if (u.role === "PROPRIETARIO" && admin.role !== "PROPRIETARIO") return { ok: false, message: "Só o proprietário pode alterar outro proprietário." };
+  if (!u.totpEnabledAt) return { ok: false, message: `${u.name} não usa verificação em duas etapas.` };
+  await db.user.update({ where: { id: u.id }, data: { totpSecret: null, totpEnabledAt: null, recoveryCodes: [] } });
+  await audit(admin.id, "desativar_2fa", "User", u.id, { porAdministrador: true });
+  return done(`Verificação em duas etapas de ${u.name} desligada. Peça para a pessoa ativar de novo em Minha conta.`);
+}
+
 export async function changePassword(_prev: SetupState, form: FormData): Promise<SetupState> {
   const user = await requireUser();
   const current = String(form.get("atual") ?? "");

@@ -36,7 +36,7 @@ export function CrudTable(props: {
   fields: FieldDef[];
   save: (prev: SetupState, form: FormData) => Promise<SetupState>;
   toggle: (id: string) => Promise<SetupState>;
-  extra?: Extra;
+  extra?: Extra[];
   canCreate?: boolean;
   createLabel?: string;
 }) {
@@ -97,15 +97,16 @@ export function CrudTable(props: {
                   ) : (
                     <div className="flex gap-1">
                       <button className="btn-ghost" onClick={() => { setNotice(null); setEditing(r); }}>Editar</button>
-                      {props.extra && (
+                      {props.extra?.map((x) => (
                         <button
+                          key={x.label}
                           className="btn-ghost"
                           disabled={pending}
-                          onClick={() => window.confirm(props.extra!.confirm) && run(() => props.extra!.action(r.id))}
+                          onClick={() => window.confirm(x.confirm) && run(() => x.action(r.id))}
                         >
-                          {props.extra.label}
+                          {x.label}
                         </button>
-                      )}
+                      ))}
                       <button
                         className="btn-ghost"
                         disabled={pending}

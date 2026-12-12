@@ -56,6 +56,10 @@ model User {
   mustChangePassword Boolean   @default(false)
   // Link secreto da assinatura de calendário (ICS) no celular; gerar de novo invalida o antigo
   calendarToken  String?       @unique
+  // Verificação em duas etapas (app autenticador): segredo cifrado, data de ativação e códigos de recuperação (hash)
+  totpSecret     String?
+  totpEnabledAt  DateTime?
+  recoveryCodes  String[]      @default([])
   professional   Professional?
   createdAt      DateTime      @default(now())
   auditLogs      AuditLog[]
