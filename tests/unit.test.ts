@@ -157,7 +157,7 @@ describe("assinatura de calendário (ICS)", async () => {
   const { buildIcs, shortName, icsEscape } = await import("@/lib/ics");
   it("gera eventos em UTC, escapa texto e protege o nome do paciente", () => {
     expect(shortName("Maria Aparecida de Souza")).toBe("Maria A. S.");
-    expect(icsEscape("a;b,c\nd")).toBe("a\;b\\,c\\nd");
+    expect(icsEscape("a;b,c\nd")).toBe(String.raw`a\;b\,c\nd`);
     const ics = buildIcs("Agenda", [{
       uid: "x@y", start: new Date("2026-12-14T13:00:00Z"), end: new Date("2026-12-14T13:45:00Z"),
       summary: "Maria A. · Sessão", status: "CONFIRMED", updatedAt: new Date("2026-12-01T00:00:00Z"),
