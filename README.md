@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Minha Clínica
 
-## Getting Started
+Sistema de gestão para clínicas de fonoaudiologia e psicologia, pensado como **modelo replicável**: o mesmo código atende vários clientes, cada um na sua própria instalação, com seu nome, suas cores, salas, serviços e convênios.
 
-First, run the development server:
+Primeiro cliente: Instituto de Fonoaudiologia Inayara de Carvalho Curti (Ribeirão Preto - SP).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## O que já funciona (fase 1, MVP)
+
+- Login com 7 perfis (Proprietário, Administrador, Secretária, Psicólogo, Fonoaudiólogo, Financeiro, Auditoria)
+- Cadastro de pacientes: dados pessoais, contatos, responsável legal e financeiro, convênio e carteirinha com validade, consentimento LGPD
+- Busca por nome, CPF, telefone/WhatsApp em qualquer formato ou @instagram (base da identificação automática)
+- Ficha do paciente com observações em destaque, próximos atendimentos, histórico e resumo de faltas
+- Agenda por sala e profissional, sessões semanais recorrentes, **conflitos de sala e de profissional bloqueados no próprio banco**
+- Jornada do atendimento: confirmação, chegada, início, fim
+- Faltas: encaixe que compensa a falta, reagendamento, painel mensal com impacto financeiro (só perfis financeiros veem valores)
+- Profissionais só veem os próprios pacientes
+- Trilha de auditoria que não pode ser alterada nem apagada
+- Instalação por Docker com HTTPS automático e backup diário
+
+## Estrutura
+
+```
+clientes/<slug>/cliente.json   configuração de cada cliente (versionada)
+clientes/<slug>/.env           segredos da instalação (gerado, NÃO versionado)
+clientes/<slug>/backups/       backups diários (NÃO versionado)
+prisma/                        modelo de dados, migrações e carga inicial
+src/                           aplicação (Next.js + TypeScript)
+scripts/                       instaladores e operação
+deploy/                        proxy HTTPS e rotina de backup
+docs/                          guias
+tests/                         testes automáticos
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Guias
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Guia | Para quê |
+| --- | --- |
+| [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md) | Instalar em um servidor, do zero |
+| [docs/NOVO-CLIENTE.md](docs/NOVO-CLIENTE.md) | Replicar para um novo cliente |
+| [docs/OPERACAO.md](docs/OPERACAO.md) | Backup, restauração, atualização, usuários |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Melhorias das próximas fases |
+| [docs/DESENVOLVIMENTO.md](docs/DESENVOLVIMENTO.md) | Rodar e testar localmente |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Regra de governança
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Nenhum pagamento é executado automaticamente pelo sistema. Ele sugere, organiza e alerta; pagar exige aprovação explícita do proprietário.

@@ -1,0 +1,73 @@
+"use client";
+import { useActionState } from "react";
+import { createPatient } from "../../actions/patients";
+
+function Field({ name, label, type = "text", span = 1 }: { name: string; label: string; type?: string; span?: number }) {
+  return (
+    <div className={span === 2 ? "md:col-span-2" : ""}>
+      <label className="label" htmlFor={name}>{label}</label>
+      <input className="input" id={name} name={name} type={type} />
+    </div>
+  );
+}
+
+export function PatientForm({ providers }: { providers: { id: string; name: string }[] }) {
+  const [state, action, pending] = useActionState(createPatient, null);
+  return (
+    <form action={action} className="space-y-4">
+      <section className="card grid gap-3 md:grid-cols-2">
+        <h2 className="h2 md:col-span-2">Dados pessoais</h2>
+        <Field name="name" label="Nome completo *" span={2} />
+        <Field name="cpf" label="CPF" />
+        <Field name="rg" label="RG" />
+        <Field name="birthDate" label="Data de nascimento" type="date" />
+        <Field name="email" label="E-mail" type="email" />
+        <Field name="address" label="Endereço" span={2} />
+      </section>
+      <section className="card grid gap-3 md:grid-cols-3">
+        <h2 className="h2 md:col-span-3">Contatos (usados para reconhecer o paciente)</h2>
+        <Field name="telefone" label="Telefone" />
+        <Field name="whatsapp" label="WhatsApp" />
+        <Field name="instagram" label="Instagram (@)" />
+      </section>
+      <section className="card grid gap-3 md:grid-cols-2">
+        <h2 className="h2 md:col-span-2">Responsável</h2>
+        <Field name="respNome" label="Nome" />
+        <Field name="respParentesco" label="Parentesco" />
+        <Field name="respCpf" label="CPF" />
+        <Field name="respTelefone" label="Telefone" />
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="respLegal" /> Responsável legal</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="respFinanceiro" /> Responsável financeiro</label>
+      </section>
+      <section className="card grid gap-3 md:grid-cols-2">
+        <h2 className="h2 md:col-span-2">Convênio</h2>
+        <div>
+          <label className="label" htmlFor="convenioId">Convênio</label>
+          <select className="input" id="convenioId" name="convenioId" defaultValue="">
+            <option value="">Particular / nenhum</option>
+            {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
+        <Field name="plano" label="Plano" />
+        <Field name="carteirinha" label="Número da carteirinha" />
+        <Field name="validade" label="Validade" type="date" />
+      </section>
+      <section className="card space-y-3">
+        <h2 className="h2">Observações</h2>
+        <div>
+          <label className="label" htmlFor="alerts">Observações importantes (aparecem em destaque na ficha)</label>
+          <input className="input" id="alerts" name="alerts" />
+        </div>
+        <div>
+          <label className="label" htmlFor="notes">Outras observações</label>
+          <textarea className="input" id="notes" name="notes" rows={3} />
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="consentLgpd" /> Paciente ou responsável assinou o termo de consentimento LGPD
+        </label>
+      </section>
+      {state?.error && <p className="text-sm text-red-600">{state.error}</p>}
+      <button className="btn" disabled={pending}>{pending ? "Salvando…" : "Salvar paciente"}</button>
+    </form>
+  );
+}

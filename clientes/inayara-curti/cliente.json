@@ -1,0 +1,25 @@
+{
+  "slug": "inayara-curti",
+  "nome": "Instituto de Fonoaudiologia Inayara de Carvalho Curti",
+  "nomeCurto": "Instituto Inayara Curti",
+  "cidade": "Ribeirão Preto - SP",
+  "site": "https://inayaracurti.com.br",
+  "fuso": "America/Sao_Paulo",
+  "cores": { "primaria": "#2EAAF5", "secundaria": "#EE2A5C", "destaque1": "#CDE51C", "destaque2": "#F5A42A" },
+  "proprietario": { "nome": "Inayara de Carvalho Curti", "email": "TROCAR@inayaracurti.com.br" },
+  "especialidades": ["Fonoaudiologia", "Audiologia", "Psicologia"],
+  "salas": [
+    { "nome": "Sala 01" },
+    { "nome": "Sala 02" },
+    { "nome": "Sala Sensorial" },
+    { "nome": "Cabine Audiométrica", "descricao": "Exames auditivos" }
+  ],
+  "servicos": [
+    { "nome": "Sessão de fonoterapia", "especialidade": "Fonoaudiologia", "duracaoMin": 45, "precoReais": 0 },
+    { "nome": "Avaliação fonoaudiológica", "especialidade": "Fonoaudiologia", "duracaoMin": 60, "precoReais": 0 },
+    { "nome": "Audiometria", "especialidade": "Audiologia", "duracaoMin": 40, "precoReais": 0 },
+    { "nome": "Processamento auditivo", "especialidade": "Audiologia", "duracaoMin": 90, "precoReais": 0 },
+    { "nome": "Sessão de psicoterapia", "especialidade": "Psicologia", "duracaoMin": 50, "precoReais": 0 }
+  ],
+  "convenios": [{ "nome": "Particular" }]
+}

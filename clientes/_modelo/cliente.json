@@ -1,0 +1,20 @@
+{
+  "slug": "_modelo",
+  "nome": "Clínica Modelo de Fonoaudiologia e Psicologia",
+  "nomeCurto": "Clínica Modelo",
+  "cidade": "Cidade - UF",
+  "site": "https://exemplo.com.br",
+  "fuso": "America/Sao_Paulo",
+  "cores": { "primaria": "#2EAAF5", "secundaria": "#EE2A5C", "destaque1": "#CDE51C", "destaque2": "#F5A42A" },
+  "proprietario": { "nome": "Nome do Proprietário", "email": "proprietario@exemplo.com.br" },
+  "especialidades": ["Fonoaudiologia", "Psicologia"],
+  "salas": [
+    { "nome": "Sala 01" },
+    { "nome": "Sala 02" }
+  ],
+  "servicos": [
+    { "nome": "Sessão de fonoterapia", "especialidade": "Fonoaudiologia", "duracaoMin": 45, "precoReais": 150 },
+    { "nome": "Sessão de psicoterapia", "especialidade": "Psicologia", "duracaoMin": 50, "precoReais": 180 }
+  ],
+  "convenios": [{ "nome": "Particular" }]
+}

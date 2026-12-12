@@ -1,0 +1,40 @@
+# Operação do dia a dia
+
+Todos os comandos rodam na pasta do projeto, no servidor do cliente.
+
+| Tarefa | Comando |
+| --- | --- |
+| Ver se está no ar | `docker compose --env-file clientes/<slug>/.env ps` |
+| Ver registros (logs) | `docker compose --env-file clientes/<slug>/.env logs -f app` |
+| Backup agora | `./scripts/backup-agora.sh <slug>` |
+| Restaurar backup | `./scripts/restaurar.sh <slug> clientes/<slug>/backups/<arquivo>.dump` |
+| Atualizar versão | `./scripts/atualizar.sh <slug> [v0.2.0]` (faz backup antes) |
+| Parar / iniciar | `docker compose --env-file clientes/<slug>/.env stop` / `start` |
+
+## Backups
+
+- Automático todo dia às 02h (configurável em `BACKUP_HORA`), guardando 30 dias (`BACKUP_DIAS`), em `clientes/<slug>/backups/`.
+- **Cópia externa é obrigatória**: um backup que só existe no mesmo servidor some junto com ele. Use `rclone` para enviar a pasta a um armazenamento em nuvem no Brasil, agendado no `cron`:
+  ```bash
+  # crontab -e
+  30 3 * * * rclone sync /caminho/minha-clinica/clientes/<slug>/backups remoto:minha-clinica-<slug>
+  ```
+- **Teste a restauração uma vez por mês** em um servidor de teste.
+
+## Atualizações
+
+1. As mudanças são testadas e marcadas com uma versão (tag `vX.Y.Z`) no GitHub.
+2. Em cada cliente: `./scripts/atualizar.sh <slug> vX.Y.Z`. O script faz backup, troca o código, reconstrói e aplica as migrações.
+3. Atualize primeiro um cliente piloto; espere um dia; depois os demais.
+
+## Usuários
+
+- Crie e desative usuários em **Configurações**. Nunca apague: desative, para manter a auditoria.
+- Senha esquecida: o administrador desativa e cria um novo usuário, ou o proprietário redefine (recurso de redefinição por e-mail está no roteiro).
+
+## Incidente de segurança
+
+1. Desative usuários suspeitos.
+2. Consulte **Auditoria** para ver quem acessou o quê.
+3. Troque `SESSION_SECRET` no `.env` e reinicie (`docker compose ... up -d`): todos precisam entrar de novo.
+4. A clínica, como controladora, avalia a comunicação à ANPD e aos pacientes (LGPD, art. 48).

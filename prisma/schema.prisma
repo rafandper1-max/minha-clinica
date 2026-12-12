@@ -1,0 +1,227 @@
+// Minha Clínica — modelo de dados do MVP (fase 1)
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PROPRIETARIO
+  ADMINISTRADOR
+  SECRETARIA
+  PSICOLOGO
+  FONOAUDIOLOGO
+  FINANCEIRO
+  AUDITORIA
+}
+
+enum Council {
+  CRP
+  CRFA
+}
+
+enum ContactKind {
+  TELEFONE
+  WHATSAPP
+  INSTAGRAM
+  FACEBOOK
+  EMAIL
+}
+
+enum AppointmentStatus {
+  AGENDADO
+  CONFIRMADO
+  REALIZADO
+  FALTOU
+  CANCELADO
+  REAGENDADO
+}
+
+enum AppointmentKind {
+  REGULAR
+  ENCAIXE
+}
+
+model User {
+  id             String        @id @default(cuid())
+  name           String
+  email          String        @unique
+  passwordHash   String
+  role           Role
+  active         Boolean       @default(true)
+  professional   Professional?
+  createdAt      DateTime      @default(now())
+  auditLogs      AuditLog[]
+}
+
+model Specialty {
+  id            String         @id @default(cuid())
+  name          String         @unique
+  professionals Professional[]
+  services      Service[]
+}
+
+model Professional {
+  id            String           @id @default(cuid())
+  name          String
+  council       Council
+  councilNumber String
+  specialty     Specialty        @relation(fields: [specialtyId], references: [id])
+  specialtyId   String
+  user          User?            @relation(fields: [userId], references: [id])
+  userId        String?          @unique
+  color         String           @default("#2EAAF5")
+  active        Boolean          @default(true)
+  appointments  Appointment[]
+  patients      CareAssignment[]
+}
+
+model Room {
+  id           String        @id @default(cuid())
+  name         String        @unique
+  description  String?
+  active       Boolean       @default(true)
+  appointments Appointment[]
+}
+
+model Service {
+  id           String        @id @default(cuid())
+  name         String
+  tussCode     String?
+  durationMin  Int
+  priceCents   Int
+  specialty    Specialty     @relation(fields: [specialtyId], references: [id])
+  specialtyId  String
+  active       Boolean       @default(true)
+  appointments Appointment[]
+}
+
+model InsuranceProvider {
+  id       String             @id @default(cuid())
+  name     String             @unique
+  ansCode  String?
+  patients PatientInsurance[]
+  appointments Appointment[]
+}
+
+model Patient {
+  id            String             @id @default(cuid())
+  name          String
+  cpf           String?            @unique
+  rg            String?
+  birthDate     DateTime?          @db.Date
+  email         String?
+  address       String?
+  notes         String?
+  // Observações importantes exibidas em destaque ao abrir a ficha
+  alerts        String?
+  consentLgpdAt DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  contacts      Contact[]
+  guardians     Guardian[]
+  insurances    PatientInsurance[]
+  appointments  Appointment[]
+  careTeam      CareAssignment[]
+}
+
+model Contact {
+  id        String      @id @default(cuid())
+  patient   Patient     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patientId String
+  kind      ContactKind
+  // Valor normalizado (telefone só com dígitos e DDI 55; e-mail/perfil em minúsculas)
+  value     String
+  label     String?
+
+  @@index([value])
+}
+
+model Guardian {
+  id          String  @id @default(cuid())
+  patient     Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patientId   String
+  name        String
+  cpf         String?
+  phone       String?
+  email       String?
+  relation    String?
+  isLegal     Boolean @default(false)
+  isFinancial Boolean @default(false)
+}
+
+model PatientInsurance {
+  id          String            @id @default(cuid())
+  patient     Patient           @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patientId   String
+  provider    InsuranceProvider @relation(fields: [providerId], references: [id])
+  providerId  String
+  plan        String?
+  cardNumber  String
+  validUntil  DateTime?         @db.Date
+}
+
+// Vínculo paciente ↔ profissional: define quem o profissional pode ver ("somente seus pacientes")
+model CareAssignment {
+  patient        Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patientId      String
+  professional   Professional @relation(fields: [professionalId], references: [id])
+  professionalId String
+  since          DateTime     @default(now())
+
+  @@id([patientId, professionalId])
+}
+
+model Appointment {
+  id             String             @id @default(cuid())
+  patient        Patient            @relation(fields: [patientId], references: [id])
+  patientId      String
+  professional   Professional       @relation(fields: [professionalId], references: [id])
+  professionalId String
+  room           Room               @relation(fields: [roomId], references: [id])
+  roomId         String
+  service        Service            @relation(fields: [serviceId], references: [id])
+  serviceId      String
+  insurance      InsuranceProvider? @relation(fields: [insuranceId], references: [id])
+  insuranceId    String?
+  startsAt       DateTime
+  endsAt         DateTime
+  status         AppointmentStatus  @default(AGENDADO)
+  kind           AppointmentKind    @default(REGULAR)
+  priceCents     Int
+  notes          String?
+  // Jornada do atendimento
+  arrivedAt      DateTime?
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  // Reagendamento: aponta para o atendimento original
+  rescheduledFrom   Appointment?  @relation("Reschedule", fields: [rescheduledFromId], references: [id])
+  rescheduledFromId String?       @unique
+  rescheduledTo     Appointment?  @relation("Reschedule")
+  // Compensação de falta: o encaixe aponta para a falta que ele repõe
+  compensates    Appointment?       @relation("Compensation", fields: [compensatesId], references: [id])
+  compensatesId  String?            @unique
+  compensatedBy  Appointment?       @relation("Compensation")
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([startsAt])
+  @@index([patientId, startsAt])
+}
+
+// Trilha de auditoria: somente inclusão (UPDATE/DELETE bloqueados por trigger no banco)
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  user      User?    @relation(fields: [userId], references: [id])
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  data      Json?
+  at        DateTime @default(now())
+
+  @@index([entity, entityId])
+}

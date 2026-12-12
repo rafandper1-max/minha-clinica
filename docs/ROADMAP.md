@@ -1,0 +1,59 @@
+# Roteiro de melhorias
+
+Cada fase só começa quando a anterior está em uso real na clínica piloto. Cada fase vira uma versão (`v0.N.0`) que é atualizada em todos os clientes. Prazos estimados para 1 desenvolvedor com apoio de IA.
+
+## Fase 1 · MVP (v0.1) — entregue neste repositório
+
+Pacientes, responsáveis, convênio e carteirinha · agenda por sala e profissional sem conflitos · sessões recorrentes · jornada (chegada, início, fim) · faltas, encaixes e reagendamentos · painel de faltas com impacto financeiro · 7 perfis · auditoria imutável · instaladores Docker, HTTPS e backup.
+
+Pendências pequenas da fase 1:
+- [ ] Edição de paciente (hoje só cadastro) e de contatos
+- [ ] Importação de planilha de pacientes (CSV)
+- [ ] Segundo fator (2FA) obrigatório para Proprietário e Financeiro
+- [ ] Redefinição de senha por e-mail
+- [ ] Visão semanal da agenda e disponibilidade de cada profissional
+- [ ] Troca de senha obrigatória no primeiro acesso
+
+## Fase 2 · Clínico e lembretes (v0.2) — 6 a 8 semanas
+
+- Prontuário: anamnese, diagnóstico (CID), evolução por sessão (modelos separados para fono e psicologia), plano terapêutico, encaminhamentos, medicações
+- Evolução assinada vira imutável (correção por adendo); sigilo da psicologia: só o psicólogo responsável lê
+- Exames: audiometria, PEATE/BERA, processamento auditivo, avaliações neuropsicológicas, laudos externos; arquivo + resultado estruturado + validade + gráfico evolutivo
+- WhatsApp oficial (Meta): lembrete 24 h antes, confirmação por botão, aviso de falta
+- Alertas clínicos: paciente sem retorno, plano terapêutico vencido
+
+Pré-requisito em paralelo: número de WhatsApp verificado na Meta e modelos de mensagem aprovados.
+
+## Fase 3 · Convênios e glosas (v0.3) — 8 a 10 semanas
+
+- Guias de autorização com status (solicitada, em aprovação, aprovada, vencida, utilizada) e sessões autorizadas x usadas
+- Geração de lotes XML no padrão TISS da ANS
+- Fechamento: produção realizada x faturada x recebida, item a item, com alerta de diferenças
+- Glosas: tipo, motivo, prazo de recurso, documentos necessários, recurso gerado
+- Motor antiglosa: checagem antes do envio (assinatura, guia completa, datas, autorização vencida, documentos)
+
+## Fase 4 · Financeiro e aparelhos auditivos (v0.4) — 8 a 10 semanas
+
+- Contas a receber e a pagar, categorias, fluxo de caixa diário a anual, receita, despesa, lucro e margem
+- Conciliação com extrato bancário (OFX/Open Finance) e PIX de cobrança
+- **Aprovações**: pagamento sugerido só é autorizado pelo proprietário (dupla validação opcional); o sistema nunca paga
+- Aparelhos: fabricantes, fornecedores, modelos, lotes, número de série, estoque mínimo e crítico, reservas
+- Calculadora de preço (custo, impostos, comissão, frete, margem)
+- Pós-venda: adaptação, revisões, garantia, assistência técnica
+- Contratos de venda, termo de garantia e de recebimento com assinatura eletrônica
+
+## Fase 5 · Omnichannel e IA (v0.5) — 8 a 12 semanas
+
+- Central única: WhatsApp, Instagram Direct e comentários, Messenger, registro de ligações, check-in; tudo ligado à ficha pelo contato (a busca por contato da fase 1 é a base)
+- IA de ocupação: detecta cancelamento, encontra pacientes compatíveis e oferece o horário
+- Assistente do proprietário via WhatsApp: perguntas ("faturamento do mês?", "quem faltou hoje?") respondidas com dados do sistema; aprovações só por link com confirmação em 2FA
+- Pesquisa de satisfação e NPS, pedido de avaliação no Google
+- Portal de notícias (fono, psicologia, saúde, legislação, convênios)
+
+## Evoluções do modelo replicável
+
+- [ ] Imagens prontas publicadas no GitHub Container Registry (instalação sem compilar no servidor)
+- [ ] Painel do implantador: lista de clientes, versão de cada um, último backup, saúde
+- [ ] Logo do cliente na tela de login e documentos
+- [ ] Textos de contrato e termos por cliente em `clientes/<slug>/modelos/`
+- [ ] Monitoramento externo (uptime) e alerta de backup não realizado

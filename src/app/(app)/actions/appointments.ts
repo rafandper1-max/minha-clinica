@@ -1,0 +1,85 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { appointmentScope, requireUser } from "@/lib/auth";
+import { spDateTime } from "@/lib/format";
+import { createAppointments, ScheduleConflictError, weeklyDates } from "@/lib/scheduling";
+import { fmtDateTime } from "@/lib/format";
+
+const NewSchema = z.object({
+  patientId: z.string().min(1),
+  professionalId: z.string().min(1),
+  roomId: z.string().min(1),
+  serviceId: z.string().min(1),
+  insuranceId: z.string().optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  time: z.string().regex(/^\d{2}:\d{2}$/),
+  repeat: z.coerce.number().int().min(1).max(52).default(1),
+  compensatesId: z.string().optional(),
+  rescheduledFromId: z.string().optional(),
+  notes: z.string().optional(),
+});
+
+export type ActionResult = { ok: boolean; message: string } | null;
+
+export async function scheduleAppointment(_prev: ActionResult, form: FormData): Promise<ActionResult> {
+  const user = await requireUser("schedule:write");
+  const raw = Object.fromEntries([...form.entries()].filter(([, v]) => v !== ""));
+  const parsed = NewSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, message: "Preencha paciente, profissional, sala, serviço, data e hora." };
+  const d = parsed.data;
+  const dates = d.compensatesId || d.rescheduledFromId ? [d.date] : weeklyDates(d.date, d.repeat);
+  try {
+    const created = await createAppointments(
+      dates.map((date) => ({
+        patientId: d.patientId,
+        professionalId: d.professionalId,
+        roomId: d.roomId,
+        serviceId: d.serviceId,
+        insuranceId: d.insuranceId,
+        startsAt: spDateTime(date, d.time),
+        compensatesId: d.compensatesId,
+        rescheduledFromId: d.rescheduledFromId,
+        notes: d.notes,
+      })),
+    );
+    await audit(user.id, "agendar", "Appointment", created[0]?.id, { ids: created.map((c) => c.id) });
+    revalidatePath("/agenda");
+    revalidatePath(`/pacientes/${d.patientId}`);
+    return { ok: true, message: created.length > 1 ? `${created.length} atendimentos agendados.` : "Atendimento agendado." };
+  } catch (err) {
+    if (err instanceof ScheduleConflictError) {
+      return { ok: false, message: `Conflito: ${err.which} ocupado(a) em ${fmtDateTime(err.when)}. Nada foi agendado.` };
+    }
+    throw err;
+  }
+}
+
+const TRANSITIONS = ["confirmar", "chegou", "iniciar", "finalizar", "faltou", "cancelar"] as const;
+type Transition = (typeof TRANSITIONS)[number];
+
+export async function updateAttendance(form: FormData) {
+  const user = await requireUser("attendance:update");
+  const id = String(form.get("id"));
+  const step = String(form.get("step")) as Transition;
+  if (!TRANSITIONS.includes(step)) throw new Error("Ação inválida");
+  if (step === "cancelar") await requireUser("schedule:write");
+  const appt = await db.appointment.findFirst({ where: { id, ...appointmentScope(user) } });
+  if (!appt) throw new Error("Atendimento não encontrado");
+  const now = new Date();
+  const data = {
+    confirmar: { status: "CONFIRMADO" as const },
+    chegou: { arrivedAt: now, status: appt.status === "AGENDADO" ? ("CONFIRMADO" as const) : appt.status },
+    iniciar: { startedAt: now, arrivedAt: appt.arrivedAt ?? now },
+    finalizar: { finishedAt: now, status: "REALIZADO" as const, startedAt: appt.startedAt ?? now },
+    faltou: { status: "FALTOU" as const },
+    cancelar: { status: "CANCELADO" as const },
+  }[step];
+  await db.appointment.update({ where: { id }, data });
+  await audit(user.id, step, "Appointment", id);
+  revalidatePath("/");
+  revalidatePath("/agenda");
+  revalidatePath(`/pacientes/${appt.patientId}`);
+}
