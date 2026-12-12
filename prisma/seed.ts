@@ -19,9 +19,20 @@ async function main() {
   const cfg = ClientConfigSchema.parse(JSON.parse(fs.readFileSync(file, "utf8")));
   console.log(`Carga inicial para: ${cfg.nome} (${slug})`);
 
+  // Cores padrão da agenda, usadas quando o cliente.json não define a cor da especialidade
+  const PALETA = ["#2EAAF5", "#EE2A5C", "#F5A42A", "#7C5CD6", "#17A589", "#CDA01C", "#E2683C", "#5B6B7F"];
+  const COR_INICIAL = "#2EAAF5";
   const specialties = new Map<string, string>();
-  for (const name of cfg.especialidades) {
-    const s = await db.specialty.upsert({ where: { name }, create: { name }, update: {} });
+  for (const [i, name] of cfg.especialidades.entries()) {
+    const configured = cfg.coresEspecialidades[name];
+    const color = configured ?? PALETA[i % PALETA.length];
+    const existing = await db.specialty.findUnique({ where: { name } });
+    const s = existing
+      ? // Não sobrescreve a cor escolhida nas Configurações, salvo se o cliente.json definir uma
+        configured || existing.color === COR_INICIAL
+        ? await db.specialty.update({ where: { id: existing.id }, data: { color } })
+        : existing
+      : await db.specialty.create({ data: { name, color } });
     specialties.set(name, s.id);
   }
   for (const sala of cfg.salas) {
@@ -71,17 +82,19 @@ async function main() {
 }
 
 async function demo(specialties: Map<string, string>) {
-  const [fono, psico] = [...specialties.entries()];
+  const all = [...specialties.entries()];
+  const fono = all.find(([n]) => /fono/i.test(n)) ?? all[0];
+  const psico = all.find(([n]) => /psic/i.test(n));
   const pass = await bcrypt.hash("demo12345", 12);
   const people = [
-    { name: "Ana Fono (demo)", email: "fono@demo.local", role: "FONOAUDIOLOGO" as const, council: "CRFA" as const, spec: fono },
-    { name: "Bruno Psi (demo)", email: "psi@demo.local", role: "PSICOLOGO" as const, council: "CRP" as const, spec: psico ?? fono },
+    { name: "Ana Fono (demo)", email: "fono@demo.local", role: "FONOAUDIOLOGO" as const, council: "CRFA" as const, spec: fono, color: "#2EAAF5" },
+    { name: "Bruno Psi (demo)", email: "psi@demo.local", role: "PSICOLOGO" as const, council: "CRP" as const, spec: psico ?? fono, color: "#7C5CD6" },
   ];
   for (const p of people) {
     if (await db.user.findUnique({ where: { email: p.email } })) continue;
     const u = await db.user.create({ data: { name: p.name, email: p.email, passwordHash: pass, role: p.role } });
     await db.professional.create({
-      data: { name: p.name, council: p.council, councilNumber: "00000", specialtyId: p.spec[1], userId: u.id },
+      data: { name: p.name, council: p.council, councilNumber: "00000", specialtyId: p.spec[1], userId: u.id, color: p.color },
     });
   }
   if (!(await db.user.findUnique({ where: { email: "recepcao@demo.local" } }))) {
@@ -96,7 +109,50 @@ async function demo(specialties: Map<string, string>) {
       },
     });
   }
+  await demoAgenda();
   console.log("Dados de demonstração criados (senha demo12345).");
 }
 
 main().finally(() => db.$disconnect());
+
+/** Alguns atendimentos fictícios nesta semana, para a agenda visual não aparecer vazia no treinamento. */
+async function demoAgenda() {
+  if ((await db.appointment.count()) > 0) return;
+  const pros = await db.professional.findMany({ where: { active: true }, include: { specialty: true }, orderBy: { name: "asc" } });
+  const rooms = await db.room.findMany({ where: { active: true }, orderBy: { name: "asc" } });
+  if (pros.length === 0 || rooms.length === 0) return;
+  const names = ["Laura Mendes (demo)", "Pedro Alves (demo)", "Sofia Ramos (demo)", "Miguel Costa (demo)", "Helena Dias (demo)"];
+  const patients = [];
+  for (const name of names) patients.push(await db.patient.create({ data: { name } }));
+  const today = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  const monday = new Date(`${today}T12:00:00Z`);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  const slots = [8, 9, 10, 14, 15, 16];
+  let n = 0;
+  for (let day = 0; day < 5; day++) {
+    for (const [pi, pro] of pros.entries()) {
+      const service = await db.service.findFirst({ where: { specialtyId: pro.specialtyId, active: true } });
+      if (!service) continue;
+      for (const [si, hour] of slots.entries()) {
+        if ((day + si + pi) % 3 === 0) continue; // deixa horários livres
+        const d = new Date(monday);
+        d.setUTCDate(d.getUTCDate() + day);
+        const startsAt = new Date(`${d.toISOString().slice(0, 10)}T${String(hour).padStart(2, "0")}:00:00-03:00`);
+        const patient = patients[n++ % patients.length];
+        const past = startsAt.getTime() < Date.now() - 3600_000;
+        await db.appointment.create({
+          data: {
+            patientId: patient.id, professionalId: pro.id, roomId: rooms[pi % rooms.length].id, serviceId: service.id,
+            startsAt, endsAt: new Date(startsAt.getTime() + service.durationMin * 60_000), priceCents: service.priceCents,
+            status: past ? (n % 7 === 0 ? "FALTOU" : "REALIZADO") : n % 2 ? "CONFIRMADO" : "AGENDADO",
+          },
+        });
+        await db.careAssignment.upsert({
+          where: { patientId_professionalId: { patientId: patient.id, professionalId: pro.id } },
+          create: { patientId: patient.id, professionalId: pro.id },
+          update: {},
+        });
+      }
+    }
+  }
+}

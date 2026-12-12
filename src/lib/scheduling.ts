@@ -92,3 +92,41 @@ export async function createAppointments(items: NewAppointment[]) {
     throw conflictFromError(err, current) ?? err;
   }
 }
+
+export type MoveTarget = { startsAt: Date; professionalId?: string; roomId?: string };
+
+/**
+ * Remarca um atendimento (arrastar na agenda ou formulário "Remarcar"): muda horário,
+ * profissional e/ou sala mantendo a duração. Só vale para atendimentos ainda não iniciados.
+ * Devolve o antes e o depois, para a auditoria.
+ */
+export async function moveAppointment(id: string, target: MoveTarget) {
+  const appt = await db.appointment.findUnique({ where: { id } });
+  if (!appt) throw new Error("Atendimento não encontrado");
+  if (!["AGENDADO", "CONFIRMADO"].includes(appt.status) || appt.arrivedAt) {
+    throw new Error("Só é possível remarcar atendimentos agendados ou confirmados que ainda não começaram.");
+  }
+  const duration = appt.endsAt.getTime() - appt.startsAt.getTime();
+  const professionalId = target.professionalId ?? appt.professionalId;
+  const roomId = target.roomId ?? appt.roomId;
+  try {
+    const updated = await db.$transaction(async (tx) => {
+      const u = await tx.appointment.update({
+        where: { id },
+        data: { startsAt: target.startsAt, endsAt: new Date(target.startsAt.getTime() + duration), professionalId, roomId },
+      });
+      if (professionalId !== appt.professionalId) {
+        await tx.careAssignment.upsert({
+          where: { patientId_professionalId: { patientId: appt.patientId, professionalId } },
+          create: { patientId: appt.patientId, professionalId },
+          update: {},
+        });
+      }
+      return u;
+    });
+    const pick = (a: typeof appt) => ({ startsAt: a.startsAt.toISOString(), professionalId: a.professionalId, roomId: a.roomId });
+    return { before: pick(appt), after: pick(updated), patientId: appt.patientId };
+  } catch (err) {
+    throw conflictFromError(err, target.startsAt) ?? err;
+  }
+}

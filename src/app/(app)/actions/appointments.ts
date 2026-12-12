@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { appointmentScope, requireUser } from "@/lib/auth";
 import { spDateTime } from "@/lib/format";
-import { createAppointments, ScheduleConflictError, weeklyDates } from "@/lib/scheduling";
+import { createAppointments, moveAppointment, ScheduleConflictError, weeklyDates } from "@/lib/scheduling";
 import { fmtDateTime } from "@/lib/format";
 
 const NewSchema = z.object({
@@ -82,4 +82,37 @@ export async function updateAttendance(form: FormData) {
   revalidatePath("/");
   revalidatePath("/agenda");
   revalidatePath(`/pacientes/${appt.patientId}`);
+}
+
+const MoveSchema = z.object({
+  id: z.string().min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  time: z.string().regex(/^\d{2}:\d{2}$/),
+  professionalId: z.string().optional(),
+  roomId: z.string().optional(),
+});
+
+/** Remarca um atendimento (arrastar na grade ou formulário "Remarcar"), com auditoria do antes e depois. */
+export async function rescheduleAppointment(input: {
+  id: string; date: string; time: string; professionalId?: string; roomId?: string;
+}): Promise<ActionResult> {
+  const user = await requireUser("schedule:write");
+  const parsed = MoveSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Data ou hora inválida." };
+  const d = parsed.data;
+  const startsAt = spDateTime(d.date, d.time);
+  try {
+    const r = await moveAppointment(d.id, { startsAt, professionalId: d.professionalId, roomId: d.roomId });
+    await audit(user.id, "remarcar", "Appointment", d.id, { antes: r.before, depois: r.after });
+    revalidatePath("/");
+    revalidatePath("/agenda");
+    revalidatePath(`/pacientes/${r.patientId}`);
+    return { ok: true, message: `Remarcado para ${fmtDateTime(startsAt)}.` };
+  } catch (err) {
+    if (err instanceof ScheduleConflictError) {
+      return { ok: false, message: `Não foi possível: ${err.which} já ocupado(a) em ${fmtDateTime(err.when)}.` };
+    }
+    if (err instanceof Error && err.message.startsWith("Só é possível")) return { ok: false, message: err.message };
+    throw err;
+  }
 }

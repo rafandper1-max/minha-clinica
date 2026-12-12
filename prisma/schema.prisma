@@ -60,6 +60,8 @@ model User {
 model Specialty {
   id            String         @id @default(cuid())
   name          String         @unique
+  // Cor usada na agenda visual quando colorida por especialidade
+  color         String         @default("#2EAAF5")
   professionals Professional[]
   services      Service[]
 }

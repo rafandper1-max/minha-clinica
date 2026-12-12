@@ -31,6 +31,18 @@ export const ClientConfigSchema = z.object({
     }),
   ),
   convenios: z.array(z.object({ nome: z.string(), registroAns: z.string().optional() })).default([]),
+  // Cores da agenda por especialidade (opcional; nome da especialidade → cor #RRGGBB)
+  coresEspecialidades: z.record(z.string(), z.string().regex(/^#[0-9a-fA-F]{6}$/)).default({}),
+  // Horário de funcionamento exibido na agenda visual
+  agenda: z
+    .object({
+      inicio: z.string().regex(/^\d{2}:\d{2}$/).default("07:00"),
+      fim: z.string().regex(/^\d{2}:\d{2}$/).default("20:00"),
+      intervaloMin: z.number().int().refine((n) => [5, 10, 15, 20, 30, 60].includes(n)).default(15),
+      sabado: z.boolean().default(true),
+      domingo: z.boolean().default(false),
+    })
+    .default({ inicio: "07:00", fim: "20:00", intervaloMin: 15, sabado: true, domingo: false }),
 });
 
 export type ClientConfig = z.infer<typeof ClientConfigSchema>;

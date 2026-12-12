@@ -16,5 +16,6 @@
     { "nome": "Sessão de fonoterapia", "especialidade": "Fonoaudiologia", "duracaoMin": 45, "precoReais": 150 },
     { "nome": "Sessão de psicoterapia", "especialidade": "Psicologia", "duracaoMin": 50, "precoReais": 180 }
   ],
-  "convenios": [{ "nome": "Particular" }]
+  "convenios": [{ "nome": "Particular" }],
+  "agenda": { "inicio": "07:00", "fim": "20:00", "intervaloMin": 15, "sabado": true, "domingo": false }
 }

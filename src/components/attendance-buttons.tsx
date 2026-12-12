@@ -1,8 +1,16 @@
-import type { Appointment } from "@prisma/client";
+"use client";
+import type { AppointmentStatus } from "@prisma/client";
 import { updateAttendance } from "@/app/(app)/actions/appointments";
 
+type Appt = { id: string; status: AppointmentStatus; arrivedAt: Date | string | null; startedAt: Date | string | null };
+
+const CONFIRM: Record<string, string> = {
+  faltou: "Registrar FALTA deste atendimento?",
+  cancelar: "Cancelar este atendimento? O horário ficará livre.",
+};
+
 /** Botões da jornada do atendimento: confirmar, chegada, início, fim, falta, cancelamento. */
-export function AttendanceButtons({ appt, canCancel }: { appt: Appointment; canCancel: boolean }) {
+export function AttendanceButtons({ appt, canCancel, size = "sm" }: { appt: Appt; canCancel: boolean; size?: "sm" | "md" }) {
   if (["REALIZADO", "CANCELADO", "REAGENDADO", "FALTOU"].includes(appt.status)) return null;
   const steps: { step: string; label: string }[] = [];
   if (appt.status === "AGENDADO") steps.push({ step: "confirmar", label: "Confirmar" });
@@ -14,10 +22,16 @@ export function AttendanceButtons({ appt, canCancel }: { appt: Appointment; canC
   return (
     <div className="flex flex-wrap gap-1">
       {steps.map((s) => (
-        <form key={s.step} action={updateAttendance}>
+        <form
+          key={s.step}
+          action={updateAttendance}
+          onSubmit={(e) => {
+            if (CONFIRM[s.step] && !window.confirm(CONFIRM[s.step])) e.preventDefault();
+          }}
+        >
           <input type="hidden" name="id" value={appt.id} />
           <input type="hidden" name="step" value={s.step} />
-          <button className="btn-ghost">{s.label}</button>
+          <button className={size === "md" ? "btn-ghost px-3 py-1.5 text-sm" : "btn-ghost"}>{s.label}</button>
         </form>
       ))}
     </div>

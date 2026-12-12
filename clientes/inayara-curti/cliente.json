@@ -21,5 +21,7 @@
     { "nome": "Processamento auditivo", "especialidade": "Audiologia", "duracaoMin": 90, "precoReais": 0 },
     { "nome": "Sessão de psicoterapia", "especialidade": "Psicologia", "duracaoMin": 50, "precoReais": 0 }
   ],
-  "convenios": [{ "nome": "Particular" }]
+  "convenios": [{ "nome": "Particular" }],
+  "coresEspecialidades": { "Fonoaudiologia": "#2EAAF5", "Audiologia": "#F5A42A", "Psicologia": "#EE2A5C" },
+  "agenda": { "inicio": "07:00", "fim": "20:00", "intervaloMin": 15, "sabado": true, "domingo": false }
 }

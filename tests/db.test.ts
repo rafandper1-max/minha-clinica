@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { createAppointments, ScheduleConflictError } from "@/lib/scheduling";
+import { createAppointments, moveAppointment, ScheduleConflictError } from "@/lib/scheduling";
 
 const run = process.env.SKIP_DB === "1" ? describe.skip : describe;
 
@@ -80,6 +80,25 @@ run("agenda no banco", () => {
     const [orig] = await createAppointments([item(ids.r2, ids.p2, at(18))]);
     await createAppointments([{ ...item(ids.r2, ids.p2, at(19)), rescheduledFromId: orig.id }]);
     expect((await db.appointment.findUnique({ where: { id: orig.id } }))?.status).toBe("REAGENDADO");
+  });
+
+  it("remarcar (arrastar) mantém a duração, troca profissional e respeita conflitos", async () => {
+    const [a] = await createAppointments([item(ids.r2, ids.p2, at(7))]);
+    const r = await moveAppointment(a.id, { startsAt: at(8), professionalId: ids.p1 });
+    const moved = await db.appointment.findUniqueOrThrow({ where: { id: a.id } });
+    expect(moved.startsAt).toEqual(at(8));
+    expect(moved.endsAt.getTime() - moved.startsAt.getTime()).toBe(45 * 60_000);
+    expect(moved.professionalId).toBe(ids.p1);
+    expect(r.before.professionalId).toBe(ids.p2);
+    // p1 já atende às 14:00 → mover para 14:15 conflita e nada muda
+    await expect(moveAppointment(a.id, { startsAt: at(14, 15) })).rejects.toBeInstanceOf(ScheduleConflictError);
+    expect((await db.appointment.findUniqueOrThrow({ where: { id: a.id } })).startsAt).toEqual(at(8));
+  });
+
+  it("não remarca atendimento já realizado", async () => {
+    const [a] = await createAppointments([item(ids.r2, ids.p2, at(20))]);
+    await db.appointment.update({ where: { id: a.id }, data: { status: "REALIZADO" } });
+    await expect(moveAppointment(a.id, { startsAt: at(21) })).rejects.toThrow(/Só é possível/);
   });
 
   it("trilha de auditoria não pode ser alterada", async () => {

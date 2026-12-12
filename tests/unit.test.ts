@@ -7,6 +7,7 @@ import { addDays, spDateTime, todaySP } from "@/lib/format";
 import { weeklyDates } from "@/lib/scheduling";
 import { ClientConfigSchema } from "@/lib/client-config";
 import fs from "node:fs";
+import { layoutLanes, monthGrid, shiftDate, spDateOf, spMinutesOf, viewRange, viewTitle, weekStart } from "@/lib/calendar";
 
 describe("CPF", () => {
   it("valida dígitos verificadores", () => {
@@ -73,5 +74,37 @@ describe("configuração de clientes", () => {
       const cfg = ClientConfigSchema.parse(JSON.parse(fs.readFileSync(file, "utf8")));
       for (const s of cfg.servicos) expect(cfg.especialidades).toContain(s.especialidade);
     }
+  });
+});
+
+describe("agenda visual", () => {
+  it("converte instantes para data e minutos de São Paulo", () => {
+    const d = new Date("2026-12-15T02:30:00Z"); // 14/12 às 23:30 em SP
+    expect(spDateOf(d)).toBe("2026-12-14");
+    expect(spMinutesOf(d)).toBe(23 * 60 + 30);
+  });
+  it("semana começa na segunda e o mês tem grade de 6 semanas", () => {
+    expect(weekStart("2026-12-13")).toBe("2026-12-07"); // domingo → segunda anterior
+    expect(weekStart("2026-12-14")).toBe("2026-12-14");
+    const g = monthGrid("2026-12-20");
+    expect(g).toHaveLength(42);
+    expect(g[0]).toBe("2026-11-30");
+    expect(viewRange("semana", "2026-12-10")).toMatchObject({ from: "2026-12-07", to: "2026-12-14" });
+  });
+  it("navega por período e escreve o título", () => {
+    expect(shiftDate("mes", "2026-12-31", 1)).toBe("2027-01-01");
+    expect(shiftDate("semana", "2026-12-10", -1)).toBe("2026-12-03");
+    expect(viewTitle("mes", "2026-12-10")).toBe("dezembro de 2026");
+    expect(viewTitle("semana", "2026-12-30")).toBe("28 de dezembro a 3 de janeiro de 2027");
+  });
+  it("coloca atendimentos sobrepostos lado a lado", () => {
+    const l = layoutLanes([
+      { id: "a", startMin: 600, endMin: 645 },
+      { id: "b", startMin: 615, endMin: 660 },
+      { id: "c", startMin: 700, endMin: 730 },
+    ]);
+    expect(l.get("a")).toEqual({ lane: 0, lanes: 2 });
+    expect(l.get("b")).toEqual({ lane: 1, lanes: 2 });
+    expect(l.get("c")).toEqual({ lane: 0, lanes: 1 });
   });
 });
