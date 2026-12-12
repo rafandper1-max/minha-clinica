@@ -37,6 +37,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
         </div>
       </header>
+      {user.mustChangePassword && (
+        <div className="bg-amber-50 px-4 py-2 text-center text-sm text-amber-800">
+          Você está usando uma senha provisória. <Link href="/senha" className="font-medium underline">Troque agora</Link>.
+        </div>
+      )}
       <main className="mx-auto max-w-7xl p-4">{children}</main>
     </div>
   );

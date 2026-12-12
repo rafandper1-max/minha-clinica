@@ -9,10 +9,13 @@ import { brl, fmtDate, fmtDateTime } from "@/lib/format";
 import { formatPhone } from "@/lib/contacts";
 import { formatCpf } from "@/lib/cpf";
 import { StatusBadge } from "@/components/status";
+import { togglePatient } from "../../actions/patients";
+import { ConfirmButton } from "@/components/confirm-button";
 
 const CONTACT_LABEL = { TELEFONE: "Telefone", WHATSAPP: "WhatsApp", INSTAGRAM: "Instagram", FACEBOOK: "Facebook", EMAIL: "E-mail" };
 
-export default async function Ficha({ params }: { params: Promise<{ id: string }> }) {
+export default async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ salvo?: string }> }) {
+  const { salvo } = await searchParams;
   const user = await requireUser("patients:read");
   const { id } = await params;
   const patient = await db.patient.findFirst({
@@ -37,6 +40,7 @@ export default async function Ficha({ params }: { params: Promise<{ id: string }
   const abs = summarizeAbsences(patient.appointments);
   const showMoney = can(user.role, "absences:financial");
   const canSchedule = can(user.role, "schedule:write");
+  const canEdit = can(user.role, "patients:write");
 
   return (
     <div className="space-y-4">
@@ -49,9 +53,25 @@ export default async function Ficha({ params }: { params: Promise<{ id: string }
             {patient.consentLgpdAt ? "Consentimento LGPD registrado" : <span className="text-amber-700">Sem consentimento LGPD</span>}
           </p>
         </div>
-        {canSchedule && <Link className="btn" href={`/agenda?paciente=${patient.id}`}>Agendar</Link>}
+        <div className="flex flex-wrap gap-2">
+          {canSchedule && patient.active && <Link className="btn" href={`/agenda?paciente=${patient.id}`}>Agendar</Link>}
+          {canEdit && <Link className="btn-ghost px-3 py-1.5 text-sm" href={`/pacientes/${patient.id}/editar`}>Editar cadastro</Link>}
+          {canEdit && (
+            <form action={togglePatient}>
+              <input type="hidden" name="id" value={patient.id} />
+              <ConfirmButton
+                className="btn-ghost px-3 py-1.5 text-sm"
+                message={patient.active ? "Desativar este paciente? Ele some das buscas e do agendamento, mas a ficha e o histórico são mantidos." : "Reativar este paciente?"}
+              >
+                {patient.active ? "Desativar" : "Reativar"}
+              </ConfirmButton>
+            </form>
+          )}
+        </div>
       </div>
 
+      {salvo && <p className="rounded bg-lime-50 p-2 text-sm text-lime-800">Cadastro atualizado.</p>}
+      {!patient.active && <p className="rounded bg-gray-100 p-2 text-sm text-gray-700">Paciente <strong>inativo</strong>: não aparece nas buscas nem no agendamento.</p>}
       {patient.alerts && (
         <div className="rounded-md border-l-4 p-3 text-sm" style={{ borderColor: "var(--cor-destaque2)", background: "#fff7ed" }}>
           <strong>Importante:</strong> {patient.alerts}

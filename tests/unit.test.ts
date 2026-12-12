@@ -108,3 +108,12 @@ describe("agenda visual", () => {
     expect(l.get("c")).toEqual({ lane: 0, lanes: 1 });
   });
 });
+
+describe("auditoria do antes e depois", () => {
+  it("registra só os campos que mudaram", async () => {
+    const { changes } = await import("@/lib/audit");
+    const before = { name: "Sala 1", description: null as string | null, active: true, at: new Date("2026-01-01T00:00:00Z") };
+    expect(changes(before, { name: "Sala 01", description: null, at: new Date("2026-01-01T00:00:00Z") }, ["name", "description", "active", "at"]))
+      .toEqual({ name: { de: "Sala 1", para: "Sala 01" } });
+  });
+});

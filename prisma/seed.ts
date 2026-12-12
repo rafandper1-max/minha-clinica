@@ -65,7 +65,7 @@ async function main() {
     await db.user.create({
       data: {
         name: cfg.proprietario.nome, email: cfg.proprietario.email.toLowerCase(),
-        passwordHash: await bcrypt.hash(password, 12), role: "PROPRIETARIO",
+        passwordHash: await bcrypt.hash(password, 12), role: "PROPRIETARIO", mustChangePassword: true,
       },
     });
     console.log("\n================ ACESSO INICIAL ================");

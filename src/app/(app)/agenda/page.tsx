@@ -96,12 +96,12 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
   if (canWrite) {
     const [patients, services, providers] = await Promise.all([
       db.patient.findMany({
-        where: patientScope(user),
+        where: { ...patientScope(user), active: true },
         select: { id: true, name: true, cpf: true, birthDate: true },
         orderBy: { name: "asc" },
       }),
       db.service.findMany({ where: { active: true }, include: { specialty: true }, orderBy: { name: "asc" } }),
-      db.insuranceProvider.findMany({ orderBy: { name: "asc" } }),
+      db.insuranceProvider.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     ]);
     const ref = sp.compensa ?? sp.reagenda;
     const refAppt = ref ? await db.appointment.findUnique({ where: { id: ref } }) : null;

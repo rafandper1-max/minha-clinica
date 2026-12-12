@@ -52,6 +52,8 @@ model User {
   passwordHash   String
   role           Role
   active         Boolean       @default(true)
+  // Senha provisória (criada ou redefinida pelo administrador): pedir troca no próximo acesso
+  mustChangePassword Boolean   @default(false)
   professional   Professional?
   createdAt      DateTime      @default(now())
   auditLogs      AuditLog[]
@@ -62,6 +64,7 @@ model Specialty {
   name          String         @unique
   // Cor usada na agenda visual quando colorida por especialidade
   color         String         @default("#2EAAF5")
+  active        Boolean        @default(true)
   professionals Professional[]
   services      Service[]
 }
@@ -105,6 +108,7 @@ model InsuranceProvider {
   id       String             @id @default(cuid())
   name     String             @unique
   ansCode  String?
+  active   Boolean            @default(true)
   patients PatientInsurance[]
   appointments Appointment[]
 }
@@ -121,6 +125,8 @@ model Patient {
   // Observações importantes exibidas em destaque ao abrir a ficha
   alerts        String?
   consentLgpdAt DateTime?
+  // Inativo: some das buscas e do agendamento, mas a ficha e o histórico são mantidos
+  active        Boolean            @default(true)
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
   contacts      Contact[]
