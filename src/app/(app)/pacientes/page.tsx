@@ -19,7 +19,10 @@ export default async function Pacientes({ searchParams }: { searchParams: Promis
     <div>
       <div className="mb-4 flex items-center justify-between">
         <h1 className="h1 mb-0">Pacientes</h1>
-        {can(user.role, "patients:write") && <Link className="btn" href="/pacientes/novo">Novo paciente</Link>}
+        <div className="flex gap-2">
+          {can(user.role, "data:import") && <Link className="btn-ghost px-3 py-1.5 text-sm" href="/importar">Importar planilha</Link>}
+          {can(user.role, "patients:write") && <Link className="btn" href="/pacientes/novo">Novo paciente</Link>}
+        </div>
       </div>
       <form className="mb-3 flex gap-2">
         <input className="input max-w-md" name="q" defaultValue={q} placeholder="Nome, CPF, telefone, WhatsApp ou @instagram" />

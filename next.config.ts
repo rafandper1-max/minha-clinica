@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingIncludes: { "/**": ["./clientes/**/*"] },
   poweredByHeader: false,
+  // Importação de planilhas envia o arquivo por server action (padrão do Next: 1 MB)
+  experimental: { serverActions: { bodySizeLimit: "16mb" } },
   async headers() {
     return [{
       source: "/:path*",

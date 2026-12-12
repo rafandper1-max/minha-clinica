@@ -117,3 +117,38 @@ describe("auditoria do antes e depois", () => {
       .toEqual({ name: { de: "Sala 1", para: "Sala 01" } });
   });
 });
+
+describe("importação: leitura tolerante", async () => {
+  const n = await import("@/lib/import/normalize");
+  it("datas em vários formatos", () => {
+    expect(n.parseDate("05/03/2015")).toBe("2015-03-05");
+    expect(n.parseDate("5-3-15")).toBe("2015-03-05");
+    expect(n.parseDate("2015-03-05")).toBe("2015-03-05");
+    expect(n.parseDate(new Date(Date.UTC(2015, 2, 5)))).toBe("2015-03-05");
+    expect(n.parseDate(42068)).toBe("2015-03-05"); // número serial do Excel
+    expect(n.parseDate("31/02/2015")).toBeNull();
+  });
+  it("horas em vários formatos", () => {
+    expect(n.parseTime("14:00")).toBe("14:00");
+    expect(n.parseTime("9h30")).toBe("09:30");
+    expect(n.parseTime("14h")).toBe("14:00");
+    expect(n.parseTime("1430")).toBe("14:30");
+    expect(n.parseTime(0.5)).toBe("12:00");
+    expect(n.parseTime("25:00")).toBeNull();
+  });
+  it("situação, valor e nomes", () => {
+    expect(n.parseStatus("Atendido", true)).toBe("REALIZADO");
+    expect(n.parseStatus("Não compareceu", true)).toBe("FALTOU");
+    expect(n.parseStatus("", false)).toBe("AGENDADO");
+    expect(n.parseStatus("xyz", true)).toBeNull();
+    expect(n.parseMoney("R$ 1.500,50")).toBe(150050);
+    expect(n.parseMoney(150)).toBe(15000);
+    const list = [{ id: "1", name: "Ana Fonoaudióloga" }, { id: "2", name: "Ana Paula" }, { id: "3", name: "Bruno" }];
+    expect(n.matchByName(list, "ana fonoaudiologa", "Profissional")).toEqual({ id: "1" });
+    expect(n.matchByName(list, "bruno", "Profissional")).toEqual({ id: "3" });
+    expect(n.matchByName(list, "Ana", "Profissional")).toHaveProperty("error");
+  });
+  it("CSV com ponto e vírgula e aspas", () => {
+    expect(n.parseCsv('Nome;Obs\r\n"Silva; João";"disse ""oi"""\r\n')).toEqual([["Nome", "Obs"], ["Silva; João", 'disse "oi"']]);
+  });
+});

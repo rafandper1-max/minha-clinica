@@ -44,6 +44,9 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
             {label}
           </Link>
         ))}
+        {can(user.role, "data:import") && (
+          <Link href="/importar" className="-mb-px ml-auto border-b-2 border-transparent px-3 py-2 text-sm text-gray-600 hover:text-gray-900">⬆ Importar dados (Excel)</Link>
+        )}
       </nav>
       {tab === "usuarios" && <Users currentId={user.id} isOwner={user.role === "PROPRIETARIO"} specOptions={specOptions} />}
       {tab === "profissionais" && <Professionals specOptions={specOptions} />}

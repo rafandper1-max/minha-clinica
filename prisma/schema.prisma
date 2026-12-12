@@ -127,6 +127,8 @@ model Patient {
   consentLgpdAt DateTime?
   // Inativo: some das buscas e do agendamento, mas a ficha e o histórico são mantidos
   active        Boolean            @default(true)
+  // Código do paciente no sistema anterior (preenchido pela importação de planilhas)
+  legacyCode    String?            @unique
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
   contacts      Contact[]
