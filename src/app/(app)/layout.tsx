@@ -4,6 +4,8 @@ import { getClient } from "@/lib/branding";
 import { can, ROLE_LABEL } from "@/lib/permissions";
 import { BrandMark } from "@/components/brand-mark";
 import { MobileMenu } from "@/components/mobile-menu";
+import { WhatsAppModeProvider } from "@/components/whatsapp-mode";
+import { getWhatsAppMode } from "@/lib/settings";
 import { logout } from "../login/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -13,6 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/", label: "Hoje" },
     { href: "/agenda", label: "Agenda" },
     { href: "/pacientes", label: "Pacientes" },
+    ...(can(user.role, "schedule:write") ? [{ href: "/lembretes", label: "Lembretes" }] : []),
     ...(can(user.role, "absences:financial") || can(user.role, "schedule:write") ? [{ href: "/faltas", label: "Faltas" }] : []),
     ...(can(user.role, "setup:write") ? [{ href: "/configuracoes", label: "Configurações" }] : []),
     ...(can(user.role, "audit:read") ? [{ href: "/auditoria", label: "Auditoria" }] : []),
@@ -49,7 +52,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           Você está usando uma senha provisória. <Link href="/conta" className="font-medium underline">Troque agora</Link>.
         </div>
       )}
-      <main className="mx-auto max-w-7xl p-3 sm:p-4">{children}</main>
+      <main className="mx-auto max-w-7xl p-3 sm:p-4">
+        <WhatsAppModeProvider mode={await getWhatsAppMode()}>{children}</WhatsAppModeProvider>
+      </main>
     </div>
   );
 }

@@ -13,7 +13,7 @@ export const DEFAULT_TEMPLATES = [
   {
     key: "lembrete",
     name: "Lembrete (véspera)",
-    body: "Olá, {primeiro_nome}! Passando para lembrar do seu atendimento amanhã, {dia_semana}, {data}, às {hora}, com {profissional} ({servico}). Se precisar remarcar, é só responder esta mensagem. {clinica}",
+    body: "Olá, {primeiro_nome}! Passando para lembrar do seu atendimento de {dia_semana}, {data}, às {hora}, com {profissional} ({servico}). Se precisar remarcar, é só responder esta mensagem. {clinica}",
   },
   {
     key: "encaixe",
@@ -86,4 +86,22 @@ export function pickWhatsApp(contacts: ContactLite[], guardians: GuardianLite[])
   if (own) return { phone: own.value, to: null };
   const g = guardians.find((x) => x.isLegal && x.phone) ?? guardians.find((x) => x.phone);
   return g?.phone ? { phone: g.phone, to: g.name } : null;
+}
+
+/**
+ * Como o botão abre a conversa:
+ * - "app": link wa.me (abre o aplicativo no celular; no computador passa por uma página do WhatsApp).
+ * - "web": no computador abre direto o WhatsApp Web, sempre na mesma aba da recepção.
+ *   No celular continua usando o aplicativo, porque o WhatsApp Web não funciona lá.
+ */
+export type WhatsAppMode = "app" | "web";
+export const WHATSAPP_WEB_TAB = "whatsapp-web";
+
+export function waWebLink(phone: string, text: string): string {
+  return `https://web.whatsapp.com/send?phone=${phone.replace(/\D/g, "")}&text=${encodeURIComponent(text)}`;
+}
+
+export function waHref(mode: WhatsAppMode, phone: string, text: string, mobile: boolean): { href: string; target: string } {
+  if (mode === "web" && !mobile) return { href: waWebLink(phone, text), target: WHATSAPP_WEB_TAB };
+  return { href: waLink(phone, text), target: "_blank" };
 }

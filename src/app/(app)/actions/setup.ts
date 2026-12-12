@@ -11,6 +11,7 @@ import { Prisma, type Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { audit, changes } from "@/lib/audit";
 import { requireUser, type CurrentUser } from "@/lib/auth";
+import { getWhatsAppMode, setSetting } from "@/lib/settings";
 
 export type SetupState = { ok: boolean; message: string } | null;
 
@@ -385,4 +386,16 @@ export async function toggleTemplate(tid: string): Promise<SetupState> {
   await db.messageTemplate.update({ where: { id: tid }, data: { active: !t.active } });
   await audit(admin.id, t.active ? "desativar" : "reativar", "MessageTemplate", tid, { active: { de: t.active, para: !t.active } });
   return done(t.active ? "Modelo desativado." : "Modelo reativado.");
+}
+
+/** Como o botão WhatsApp abre a conversa: aplicativo (wa.me) ou WhatsApp Web numa aba fixa. */
+export async function saveWhatsAppMode(_prev: SetupState, form: FormData): Promise<SetupState> {
+  const admin = await requireUser("setup:write");
+  const mode = form.get("modo") === "web" ? "web" : "app";
+  const before = await getWhatsAppMode();
+  if (before === mode) return { ok: true, message: "Nada mudou." };
+  await setSetting("whatsapp.modo", mode);
+  await audit(admin.id, "editar", "Setting", "whatsapp.modo", { modo: { de: before, para: mode } });
+  revalidatePath("/", "layout");
+  return done(mode === "web" ? "Pronto: no computador, o botão abre o WhatsApp Web." : "Pronto: o botão abre o aplicativo do WhatsApp.");
 }

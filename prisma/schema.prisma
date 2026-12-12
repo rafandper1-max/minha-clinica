@@ -213,6 +213,9 @@ model Appointment {
   arrivedAt      DateTime?
   startedAt      DateTime?
   finishedAt     DateTime?
+  // Lembrete da véspera enviado por WhatsApp (marcado na tela "Lembretes de amanhã")
+  reminderSentAt DateTime?
+  reminderSentBy String?
   // Reagendamento: aponta para o atendimento original
   rescheduledFrom   Appointment?  @relation("Reschedule", fields: [rescheduledFromId], references: [id])
   rescheduledFromId String?       @unique
@@ -249,5 +252,12 @@ model MessageTemplate {
   name      String
   body      String
   active    Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+// Preferências gerais da clínica editáveis na tela (chave → valor)
+model Setting {
+  key       String   @id
+  value     String
   updatedAt DateTime @updatedAt
 }

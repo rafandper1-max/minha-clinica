@@ -128,3 +128,16 @@ export async function logWhatsApp(template: string, ref: { appointmentId?: strin
     if (p) await audit(user.id, "whatsapp", "Patient", p.id, { modelo: template });
   }
 }
+
+/** Marca (ou desmarca) que o lembrete da véspera foi enviado pelo WhatsApp. */
+export async function markReminder(id: string, sent: boolean): Promise<{ sentAt: string | null; sentBy: string | null }> {
+  const user = await requireUser("schedule:write");
+  const appt = await db.appointment.findFirst({ where: { id, ...appointmentScope(user) }, select: { id: true } });
+  if (!appt) throw new Error("Atendimento não encontrado");
+  const data = sent ? { reminderSentAt: new Date(), reminderSentBy: user.name } : { reminderSentAt: null, reminderSentBy: null };
+  await db.appointment.update({ where: { id }, data });
+  await audit(user.id, sent ? "lembrete_enviado" : "lembrete_desfeito", "Appointment", id);
+  revalidatePath("/lembretes");
+  revalidatePath("/");
+  return { sentAt: data.reminderSentAt?.toISOString() ?? null, sentBy: data.reminderSentBy };
+}

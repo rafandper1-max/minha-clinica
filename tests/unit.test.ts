@@ -203,3 +203,22 @@ describe("mensagens de WhatsApp", async () => {
     expect(w.pickWhatsApp([{ kind: "WHATSAPP", value: "5516988887777" }], [])).toEqual({ phone: "5516988887777", to: null });
   });
 });
+
+describe("WhatsApp Web e lembretes", async () => {
+  const { waHref } = await import("@/lib/whatsapp");
+  const { nextOpenDay } = await import("@/lib/calendar");
+  it("modo web abre o WhatsApp Web na mesma aba, só no computador", () => {
+    const web = waHref("web", "+55 (16) 99999-0000", "Olá & até", false);
+    expect(web.href).toBe("https://web.whatsapp.com/send?phone=5516999990000&text=Ol%C3%A1%20%26%20at%C3%A9");
+    expect(web.target).toBe("whatsapp-web");
+    expect(waHref("web", "5516999990000", "x", true).href).toBe("https://wa.me/5516999990000?text=x");
+    expect(waHref("app", "5516999990000", "x", false)).toEqual({ href: "https://wa.me/5516999990000?text=x", target: "_blank" });
+  });
+  it("lembretes de amanhã pulam os dias em que a clínica não atende", () => {
+    const sabSim = { sabado: true, domingo: false };
+    expect(nextOpenDay("2026-12-14", sabSim)).toBe("2026-12-15"); // seg → ter
+    expect(nextOpenDay("2026-12-18", sabSim)).toBe("2026-12-19"); // sex → sáb
+    expect(nextOpenDay("2026-12-19", sabSim)).toBe("2026-12-21"); // sáb → seg
+    expect(nextOpenDay("2026-12-18", { sabado: false, domingo: false })).toBe("2026-12-21"); // sex → seg
+  });
+});

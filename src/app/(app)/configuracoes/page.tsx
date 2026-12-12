@@ -10,6 +10,8 @@ import {
   toggleInsurance, toggleProfessional, toggleRoom, toggleService, toggleSpecialty, toggleUser, saveTemplate, toggleTemplate,
 } from "../actions/setup";
 import { CrudTable, type FieldDef } from "./crud-table";
+import { WhatsAppModeForm } from "./whatsapp-mode-form";
+import { getWhatsAppMode } from "@/lib/settings";
 
 const TABS = [
   ["usuarios", "Usuários e acessos"],
@@ -236,8 +238,10 @@ async function Specialties() {
 }
 
 async function Templates() {
-  const templates = await db.messageTemplate.findMany({ orderBy: { name: "asc" } });
+  const [templates, mode] = await Promise.all([db.messageTemplate.findMany({ orderBy: { name: "asc" } }), getWhatsAppMode()]);
   return (
+    <div className="space-y-4">
+    <WhatsAppModeForm mode={mode} />
     <CrudTable
       title="Mensagens de WhatsApp"
       description="Textos prontos usados no botão WhatsApp da agenda e da ficha. O sistema abre o WhatsApp de quem clicou com a mensagem preenchida; a pessoa confere e envia. Nada é enviado automaticamente."
@@ -259,5 +263,6 @@ async function Templates() {
         values: { name: t.name, body: t.body },
       }))}
     />
+    </div>
   );
 }

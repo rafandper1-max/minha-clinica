@@ -16,6 +16,7 @@ Pacientes, responsáveis, convênio e carteirinha · agenda por sala e profissio
 - [x] Verificação em duas etapas (2FA) com códigos de recuperação
 - [x] Troca de senha obrigatória no primeiro acesso e após senha provisória
 - [x] Botão de WhatsApp por link (wa.me) com modelos editáveis; o envio automático pela API oficial continua na fase 2
+- [x] Modo WhatsApp Web (aba fixa na recepção) e tela "Lembretes de amanhã" (um por vez, marca enviado e confirmado)
 
 Pendências:
 - [ ] Tornar o 2FA obrigatório por perfil (ex.: Proprietário, Administrador, Financeiro) via cliente.json

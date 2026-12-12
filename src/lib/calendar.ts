@@ -141,3 +141,14 @@ export function layoutLanes<T extends { id: string; startMin: number; endMin: nu
 export function canMove(a: { status: string; arrivedAt?: string | Date | null }): boolean {
   return (a.status === "AGENDADO" || a.status === "CONFIRMADO") && !a.arrivedAt;
 }
+
+/** Próximo dia em que a clínica atende (pula sábado/domingo conforme a configuração da agenda). */
+export function nextOpenDay(date: string, open: { sabado: boolean; domingo: boolean }): string {
+  let d = addDays(date, 1);
+  for (let i = 0; i < 7; i++) {
+    const wd = weekday(d);
+    if ((wd === 6 && !open.sabado) || (wd === 0 && !open.domingo)) d = addDays(d, 1);
+    else break;
+  }
+  return d;
+}

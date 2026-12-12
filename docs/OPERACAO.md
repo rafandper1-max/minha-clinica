@@ -44,3 +44,13 @@ Todos os comandos rodam na pasta do projeto, no servidor do cliente.
 - **Senha esquecida**: Configurações > Usuários > Nova senha gera uma senha provisória; a pessoa troca no primeiro acesso.
 - **Celular perdido (2FA)**: a pessoa entra com um código de recuperação, ou o administrador usa Configurações > Usuários > Desligar 2FA.
 - **Link da agenda vazado**: a pessoa gera um link novo em Agenda no celular (o antigo para de funcionar). Ao desativar um usuário, o link dele também para.
+
+## Lembretes pelo WhatsApp (rotina da recepção)
+
+1. Em **Configurações → Mensagens WhatsApp**, escolha **WhatsApp Web** (uma vez só).
+2. No computador da recepção, abra https://web.whatsapp.com e entre com o número da clínica.
+3. Todo fim de tarde, abra **Lembretes** no menu. O sistema mostra os atendimentos do próximo dia de atendimento (na sexta, mostra sábado ou segunda, conforme a agenda da clínica).
+4. Clique em **Enviar um por um**. Para cada paciente: confira o texto, clique em **Abrir no WhatsApp Web e ir para o próximo**, clique em enviar na aba do WhatsApp e volte.
+5. Quando o paciente responder SIM, clique em **Confirmou** na linha dele.
+
+Nada é enviado sozinho: quem envia é sempre a pessoa. Cada lembrete marcado fica registrado na Auditoria.

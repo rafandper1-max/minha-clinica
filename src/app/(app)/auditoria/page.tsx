@@ -6,14 +6,14 @@ import { brl, dayRangeSP, fmtDateTime } from "@/lib/format";
 
 const ENTITY_LABEL: Record<string, string> = {
   Appointment: "Atendimento", Patient: "Paciente", User: "Usuário", Professional: "Profissional", Room: "Sala",
-  Service: "Serviço", InsuranceProvider: "Convênio", Specialty: "Especialidade", Import: "Importação", MessageTemplate: "Modelo de mensagem",
+  Service: "Serviço", InsuranceProvider: "Convênio", Specialty: "Especialidade", Import: "Importação", MessageTemplate: "Modelo de mensagem", Setting: "Preferência",
 };
 const ACTION_LABEL: Record<string, string> = {
   criar: "criou", editar: "editou", desativar: "desativou", reativar: "reativou", visualizar: "visualizou",
   agendar: "agendou", remarcar: "remarcou", confirmar: "confirmou", chegou: "registrou chegada", iniciar: "iniciou",
   finalizar: "finalizou", faltou: "registrou falta", cancelar: "cancelou", login: "entrou no sistema",
   login_falhou: "tentativa de login falhou", trocar_senha: "trocou a senha", redefinir_senha: "redefiniu a senha",
-  importar: "importou", whatsapp: "abriu WhatsApp para", "2fa_falhou": "errou o código de 2 etapas", "2fa_recuperacao": "usou código de recuperação",
+  importar: "importou", whatsapp: "abriu WhatsApp para", lembrete_enviado: "marcou lembrete enviado", lembrete_desfeito: "desmarcou lembrete de", "2fa_falhou": "errou o código de 2 etapas", "2fa_recuperacao": "usou código de recuperação",
   criar_link_calendario: "criou link de agenda", trocar_link_calendario: "trocou link de agenda", desativar_link_calendario: "desativou link de agenda",
   novos_codigos_recuperacao: "gerou novos códigos de recuperação", ativar_2fa: "ativou a verificação em duas etapas", desativar_2fa: "desativou a verificação em duas etapas",
 };

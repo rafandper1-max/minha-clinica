@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { fillTemplate, waLink, type MessageVars } from "@/lib/whatsapp";
+import { fillTemplate, type MessageVars } from "@/lib/whatsapp";
+import { useWhatsAppLink } from "@/components/whatsapp-mode";
 import { formatPhone } from "@/lib/contacts";
 import { logWhatsApp } from "@/app/(app)/actions/appointments";
 
@@ -26,6 +27,7 @@ export function WhatsAppButton(props: {
   const [key, setKey] = useState(props.suggested ?? props.templates[0]?.key ?? "");
   const tpl = props.templates.find((t) => t.key === key);
   const [text, setText] = useState("");
+  const wa = useWhatsAppLink();
   const cls = props.size === "md" ? "btn-ghost px-3 py-1.5 text-sm" : "btn-ghost";
 
   if (!props.phone) {
@@ -59,16 +61,16 @@ export function WhatsAppButton(props: {
             <a
               className="btn bg-green-600"
               style={{ background: "#16a34a" }}
-              href={waLink(props.phone, text)}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => { logWhatsApp(key, { appointmentId: props.appointmentId, patientId: props.patientId }).catch(() => {}); setOpen(false); }}
+              {...wa.link(props.phone, text)}
+              onClick={(e) => { wa.open(e, props.phone!, text); logWhatsApp(key, { appointmentId: props.appointmentId, patientId: props.patientId }).catch(() => {}); setOpen(false); }}
             >
-              Abrir no WhatsApp
+              {wa.label}
             </a>
             <button type="button" className="text-xs text-gray-500 underline" onClick={() => setOpen(false)}>Fechar</button>
           </div>
-          <p className="mt-2 text-[11px] text-gray-400">Abre o seu WhatsApp com a mensagem pronta. Confira e toque em enviar.</p>
+          <p className="mt-2 text-[11px] text-gray-400">
+            {wa.web ? "Abre a conversa na aba do WhatsApp Web com a mensagem pronta. Confira e clique em enviar." : "Abre o seu WhatsApp com a mensagem pronta. Confira e toque em enviar."}
+          </p>
         </div>
       )}
     </span>
