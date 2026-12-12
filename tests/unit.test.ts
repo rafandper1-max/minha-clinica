@@ -222,3 +222,10 @@ describe("WhatsApp Web e lembretes", async () => {
     expect(nextOpenDay("2026-12-18", { sabado: false, domingo: false })).toBe("2026-12-21"); // sex → seg
   });
 });
+
+describe("datas sem horário", () => {
+  it("nascimento e validade não aparecem um dia antes", async () => {
+    const { fmtDay } = await import("@/lib/format");
+    expect(fmtDay(new Date("2015-03-10T00:00:00.000Z"))).toBe("10/03/2015");
+  });
+});

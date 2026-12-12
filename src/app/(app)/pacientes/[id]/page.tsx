@@ -5,7 +5,7 @@ import { patientScope, requireUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { absenceLabel, summarizeAbsences } from "@/lib/absences";
-import { brl, fmtDate, fmtDateTime } from "@/lib/format";
+import { brl, fmtDate, fmtDateTime, fmtDay } from "@/lib/format";
 import { formatPhone } from "@/lib/contacts";
 import { formatCpf } from "@/lib/cpf";
 import { StatusBadge } from "@/components/status";
@@ -59,7 +59,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
           <h1 className="h1 mb-1">{patient.name}</h1>
           <p className="text-sm text-gray-500">
             {patient.cpf && <>CPF {formatCpf(patient.cpf)} · </>}
-            {patient.birthDate && <>Nascimento {fmtDate(patient.birthDate)} · </>}
+            {patient.birthDate && <>Nascimento {fmtDay(patient.birthDate)} · </>}
             {patient.consentLgpdAt ? "Consentimento LGPD registrado" : <span className="text-amber-700">Sem consentimento LGPD</span>}
           </p>
         </div>
@@ -111,7 +111,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
               return (
                 <li key={i.id}>
                   {i.provider.name} {i.plan && `· ${i.plan}`} · {i.cardNumber}
-                  {i.validUntil && <span className={expired ? " font-medium text-red-600" : " text-gray-500"}> · validade {fmtDate(i.validUntil)}{expired && " (vencida)"}</span>}
+                  {i.validUntil && <span className={expired ? " font-medium text-red-600" : " text-gray-500"}> · validade {fmtDay(i.validUntil)}{expired && " (vencida)"}</span>}
                 </li>
               );
             })}

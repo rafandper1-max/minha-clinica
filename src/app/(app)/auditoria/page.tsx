@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { brl, dayRangeSP, fmtDateTime } from "@/lib/format";
+import { brl, dayRangeSP, fmtDateTime, fmtDay } from "@/lib/format";
 
 const ENTITY_LABEL: Record<string, string> = {
   Appointment: "Atendimento", Patient: "Paciente", User: "Usuário", Professional: "Profissional", Room: "Sala",
@@ -96,6 +96,8 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
 function show(v: unknown): string {
   if (v === null || v === undefined || v === "") return "(vazio)";
   if (typeof v === "boolean") return v ? "sim" : "não";
+  // Datas sem horário (nascimento, validade) ficam gravadas à meia-noite UTC
+  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T00:00:00(\.000)?Z$/.test(v)) return fmtDay(new Date(v));
   if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v)) return fmtDateTime(new Date(v));
   return String(v);
 }

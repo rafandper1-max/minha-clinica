@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { appointmentScope, patientScope, requireUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { getClient } from "@/lib/branding";
-import { dayRangeSP, fmtDate, fmtTime, todaySP } from "@/lib/format";
+import { dayRangeSP, fmtDate, fmtDay, fmtTime, todaySP } from "@/lib/format";
 import { parseHM, spDateOf, spMinutesOf, viewRange, type CalendarView, type ColorBy, type GroupBy } from "@/lib/calendar";
 import { formatCpf } from "@/lib/cpf";
 import { pickWhatsApp } from "@/lib/whatsapp";
@@ -122,7 +122,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
         name: p.name,
         phone: pickWhatsApp(p.contacts, p.guardians)?.phone ?? null,
         phoneTo: pickWhatsApp(p.contacts, p.guardians)?.to ?? null,
-        hint: [p.cpf && `CPF ${formatCpf(p.cpf)}`, p.birthDate && `nasc. ${fmtDate(p.birthDate)}`].filter(Boolean).join(" · "),
+        hint: [p.cpf && `CPF ${formatCpf(p.cpf)}`, p.birthDate && `nasc. ${fmtDay(p.birthDate)}`].filter(Boolean).join(" · "),
       })),
       services: services.map((s) => ({ id: s.id, name: `${s.name} · ${s.specialty.name} (${s.durationMin} min)`, durationMin: s.durationMin, specialty: s.specialty.name })),
       providers: providers.map((p) => ({ id: p.id, name: p.name })),

@@ -1,6 +1,7 @@
 /**
  * Carga inicial de uma implantação, a partir de clientes/<CLIENTE>/cliente.json.
- * Pode rodar várias vezes: só cria o que ainda não existe.
+ * Roda a cada atualização, mas só cria o que ainda não existe: cadastros entram apenas com a tabela vazia
+ * e nada editado em Configurações é sobrescrito.
  *   CLIENTE=inayara-curti npx tsx prisma/seed.ts
  *   DEMO=1 → cria também profissionais e pacientes fictícios para treinamento.
  */
@@ -20,44 +21,37 @@ async function main() {
   const cfg = ClientConfigSchema.parse(JSON.parse(fs.readFileSync(file, "utf8")));
   console.log(`Carga inicial para: ${cfg.nome} (${slug})`);
 
-  // Cores padrão da agenda, usadas quando o cliente.json não define a cor da especialidade
+  // Cadastros iniciais (especialidades, salas, serviços, convênios) vêm do cliente.json só na PRIMEIRA
+  // carga, com a tabela vazia. Depois disso quem manda é a tela de Configurações: atualizar o sistema
+  // nunca sobrescreve preço, duração, cor, ANS ou nome editados lá, nem recria o que foi renomeado.
   const PALETA = ["#2EAAF5", "#EE2A5C", "#F5A42A", "#7C5CD6", "#17A589", "#CDA01C", "#E2683C", "#5B6B7F"];
-  const COR_INICIAL = "#2EAAF5";
-  const specialties = new Map<string, string>();
-  for (const [i, name] of cfg.especialidades.entries()) {
-    const configured = cfg.coresEspecialidades[name];
-    const color = configured ?? PALETA[i % PALETA.length];
-    const existing = await db.specialty.findUnique({ where: { name } });
-    const s = existing
-      ? // Não sobrescreve a cor escolhida nas Configurações, salvo se o cliente.json definir uma
-        configured || existing.color === COR_INICIAL
-        ? await db.specialty.update({ where: { id: existing.id }, data: { color } })
-        : existing
-      : await db.specialty.create({ data: { name, color } });
-    specialties.set(name, s.id);
+  if ((await db.specialty.count()) === 0) {
+    for (const [i, name] of cfg.especialidades.entries()) {
+      await db.specialty.create({ data: { name, color: cfg.coresEspecialidades[name] ?? PALETA[i % PALETA.length] } });
+    }
+    console.log(`Especialidades criadas: ${cfg.especialidades.length}`);
   }
-  for (const sala of cfg.salas) {
-    await db.room.upsert({
-      where: { name: sala.nome },
-      create: { name: sala.nome, description: sala.descricao },
-      update: { description: sala.descricao },
-    });
+  const specialties = new Map((await db.specialty.findMany()).map((s) => [s.name, s.id] as const));
+  if ((await db.room.count()) === 0) {
+    for (const sala of cfg.salas) await db.room.create({ data: { name: sala.nome, description: sala.descricao } });
+    console.log(`Salas criadas: ${cfg.salas.length}`);
   }
-  for (const sv of cfg.servicos) {
-    const specialtyId = specialties.get(sv.especialidade);
-    if (!specialtyId) throw new Error(`Serviço "${sv.nome}" cita especialidade inexistente: ${sv.especialidade}`);
-    const existing = await db.service.findFirst({ where: { name: sv.nome } });
-    const data = {
-      name: sv.nome, specialtyId, durationMin: sv.duracaoMin,
-      priceCents: Math.round(sv.precoReais * 100), tussCode: sv.codigoTuss ?? null,
-    };
-    if (existing) await db.service.update({ where: { id: existing.id }, data });
-    else await db.service.create({ data });
+  if ((await db.service.count()) === 0) {
+    for (const sv of cfg.servicos) {
+      const specialtyId = specialties.get(sv.especialidade);
+      if (!specialtyId) throw new Error(`Serviço "${sv.nome}" cita especialidade inexistente: ${sv.especialidade}`);
+      await db.service.create({
+        data: {
+          name: sv.nome, specialtyId, durationMin: sv.duracaoMin,
+          priceCents: Math.round(sv.precoReais * 100), tussCode: sv.codigoTuss ?? null,
+        },
+      });
+    }
+    console.log(`Serviços criados: ${cfg.servicos.length}`);
   }
-  for (const c of cfg.convenios) {
-    await db.insuranceProvider.upsert({
-      where: { name: c.nome }, create: { name: c.nome, ansCode: c.registroAns }, update: { ansCode: c.registroAns },
-    });
+  if ((await db.insuranceProvider.count()) === 0) {
+    for (const c of cfg.convenios) await db.insuranceProvider.create({ data: { name: c.nome, ansCode: c.registroAns } });
+    console.log(`Convênios criados: ${cfg.convenios.length}`);
   }
 
   // Modelos de mensagem de WhatsApp: cria os que faltam, sem mexer nos que a clínica editou
@@ -65,7 +59,9 @@ async function main() {
     await db.messageTemplate.upsert({ where: { key: t.key }, create: t, update: {} });
   }
 
-  const owner = await db.user.findUnique({ where: { email: cfg.proprietario.email.toLowerCase() } });
+  // Proprietário: só na primeira carga. Se o e-mail mudar no cliente.json depois, nada é recriado
+  // (o e-mail do proprietário se troca em Configurações → Usuários).
+  const owner = await db.user.findFirst({ where: { role: "PROPRIETARIO" } });
   if (!owner) {
     const password = process.env.SENHA_INICIAL_PROPRIETARIO || crypto.randomBytes(9).toString("base64url");
     await db.user.create({
@@ -83,7 +79,7 @@ async function main() {
     console.log("Proprietário já existe; senha mantida.");
   }
 
-  if (process.env.DEMO === "1") await demo(specialties);
+  if (process.env.DEMO === "1" && specialties.size > 0) await demo(specialties);
   console.log("Carga inicial concluída.");
 }
 
