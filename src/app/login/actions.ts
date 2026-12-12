@@ -22,7 +22,7 @@ export async function login(_prev: string | null, form: FormData): Promise<strin
     path: "/",
   });
   await audit(user.id, "login", "User", user.id);
-  redirect(user.mustChangePassword ? "/senha?provisoria=1" : "/");
+  redirect(user.mustChangePassword ? "/conta?provisoria=1" : "/");
 }
 
 export async function logout() {

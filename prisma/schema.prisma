@@ -54,6 +54,8 @@ model User {
   active         Boolean       @default(true)
   // Senha provisória (criada ou redefinida pelo administrador): pedir troca no próximo acesso
   mustChangePassword Boolean   @default(false)
+  // Link secreto da assinatura de calendário (ICS) no celular; gerar de novo invalida o antigo
+  calendarToken  String?       @unique
   professional   Professional?
   createdAt      DateTime      @default(now())
   auditLogs      AuditLog[]

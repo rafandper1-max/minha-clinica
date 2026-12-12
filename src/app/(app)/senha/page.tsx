@@ -1,7 +1,6 @@
-import { requireUser } from "@/lib/auth";
-import { PasswordForm } from "./form";
+import { redirect } from "next/navigation";
 
-export default async function Senha() {
-  await requireUser();
-  return <div className="max-w-sm"><h1 className="h1">Trocar senha</h1><div className="card"><PasswordForm /></div></div>;
+/** Endereço antigo: a troca de senha agora fica em Minha conta. */
+export default function Senha() {
+  redirect("/conta");
 }

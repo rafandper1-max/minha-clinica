@@ -152,3 +152,18 @@ describe("importação: leitura tolerante", async () => {
     expect(n.parseCsv('Nome;Obs\r\n"Silva; João";"disse ""oi"""\r\n')).toEqual([["Nome", "Obs"], ["Silva; João", 'disse "oi"']]);
   });
 });
+
+describe("assinatura de calendário (ICS)", async () => {
+  const { buildIcs, shortName, icsEscape } = await import("@/lib/ics");
+  it("gera eventos em UTC, escapa texto e protege o nome do paciente", () => {
+    expect(shortName("Maria Aparecida de Souza")).toBe("Maria A. S.");
+    expect(icsEscape("a;b,c\nd")).toBe("a\;b\\,c\\nd");
+    const ics = buildIcs("Agenda", [{
+      uid: "x@y", start: new Date("2026-12-14T13:00:00Z"), end: new Date("2026-12-14T13:45:00Z"),
+      summary: "Maria A. · Sessão", status: "CONFIRMED", updatedAt: new Date("2026-12-01T00:00:00Z"),
+    }], new Date("2026-12-12T00:00:00Z"));
+    expect(ics).toContain("DTSTART:20261214T130000Z");
+    expect(ics).toContain("BEGIN:VEVENT");
+    expect(ics.split("\r\n").every((l) => Buffer.byteLength(l) <= 75)).toBe(true);
+  });
+});
