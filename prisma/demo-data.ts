@@ -1,6 +1,6 @@
 /**
  * Dados FICTÍCIOS para demonstração e treinamento: ~30 pacientes e 5 semanas de agenda
- * (2 passadas, a atual e 2 futuras), com todos os status da jornada.
+ * (as 2 semanas anteriores, a atual e as 2 seguintes), com todos os status da jornada.
  *
  *   npx tsx prisma/demo-data.ts            cria (ou recria) os dados fictícios
  *   npx tsx prisma/demo-data.ts --limpar   apaga só os dados fictícios
@@ -53,12 +53,12 @@ async function limpar() {
   console.log(`Removidos: ${pats.count} pacientes, ${appts.count} atendimentos, ${prs.count} profissionais e ${insDeleted} convênios fictícios.`);
 }
 
-function cpf(n: number): string {
-  const base = String(100000000 + ((n * 7919) % 899999999)).slice(0, 9).split("").map(Number);
-  const dv = (ds: number[]) => { const s = ds.reduce((a, d, i) => a + d * (ds.length + 1 - i), 0); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
-  const d1 = dv(base); const d2 = dv([...base, d1]);
-  return [...base, d1, d2].join("");
-}
+/**
+ * Telefones de mentira: (16) 90000-0NNN. Nenhum celular real começa com 9 0000, então o botão do
+ * WhatsApp e a tela Lembretes nunca abrem conversa com um desconhecido. CPF não é preenchido:
+ * qualquer CPF válido pode pertencer a alguém.
+ */
+const fakePhone = (n: number) => `5516900000${String(n).padStart(3, "0")}`;
 
 const ADULTOS = [
   "Mariana Costa Ribeiro", "Carlos Eduardo Nunes", "Fernanda Lopes Martins", "Roberto Almeida Souza", "Juliana Ferraz Pinto",
@@ -133,11 +133,11 @@ async function criar() {
     const hasWa = n % 6 !== 0;
     patients.push(await db.patient.create({
       data: {
-        name, legacyCode: `${CODE}${String(n).padStart(3, "0")}`, cpf: cpf(n), birthDate: new Date(birth),
+        name, legacyCode: `${CODE}${String(n).padStart(3, "0")}`, birthDate: new Date(birth),
         email: `${name.split(" ")[0].toLowerCase().normalize("NFD").replace(/[^a-z]/g, "")}${n}@exemplo.com`,
         alerts: pick(ALERTAS), consentLgpdAt: new Date(),
         // Alguns sem WhatsApp, para aparecerem como "sem WhatsApp" nos lembretes
-        contacts: hasWa ? { create: [{ kind: "WHATSAPP", value: `55169${String(90000000 + n * 1371).slice(0, 8)}` }] } : undefined,
+        contacts: hasWa ? { create: [{ kind: "WHATSAPP", value: fakePhone(n) }] } : undefined,
         insurances: insurers.length && rnd() < 0.55
           ? { create: [{ providerId: pick(insurers).id, cardNumber: String(Math.floor(rnd() * 1e12)).padStart(12, "0"), plan: pick(["Enfermaria", "Apartamento", "Básico"]), validUntil: new Date(`${addDays(today, Math.floor(rnd() * 400) - 30)}`) }] }
           : undefined,
@@ -148,11 +148,11 @@ async function criar() {
   for (const [child, guardian, relation] of CRIANCAS) {
     n++;
     const birth = `${2013 + Math.floor(rnd() * 9)}-${String(1 + Math.floor(rnd() * 12)).padStart(2, "0")}-${String(1 + Math.floor(rnd() * 28)).padStart(2, "0")}`;
-    const phone = `55169${String(80000000 + n * 2113).slice(0, 8)}`;
+    const phone = fakePhone(n);
     patients.push(await db.patient.create({
       data: {
         name: child, legacyCode: `${CODE}${String(n).padStart(3, "0")}`, birthDate: new Date(birth), alerts: pick(ALERTAS), consentLgpdAt: new Date(),
-        guardians: { create: [{ name: guardian, relation, phone: n % 9 === 0 ? null : phone, cpf: cpf(n + 500), isLegal: true, isFinancial: true }] },
+        guardians: { create: [{ name: guardian, relation, phone: n % 9 === 0 ? null : phone, isLegal: true, isFinancial: true }] },
         insurances: insurers.length && rnd() < 0.6
           ? { create: [{ providerId: pick(insurers).id, cardNumber: String(Math.floor(rnd() * 1e12)).padStart(12, "0"), plan: "Ambulatorial", validUntil: new Date(addDays(today, Math.floor(rnd() * 300) + 10)) }] }
           : undefined,

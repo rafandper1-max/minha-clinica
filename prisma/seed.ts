@@ -106,8 +106,8 @@ async function demo(specialties: Map<string, string>) {
     await db.patient.create({
       data: {
         name: "João da Silva (demo)", birthDate: new Date("2015-03-10"), alerts: "Prefere horários à tarde",
-        contacts: { create: [{ kind: "WHATSAPP", value: "5516999990001" }] },
-        guardians: { create: [{ name: "Maria da Silva", relation: "Mãe", phone: "5516999990001", isLegal: true, isFinancial: true }] },
+        contacts: { create: [{ kind: "WHATSAPP", value: "5516900000001" }] },
+        guardians: { create: [{ name: "Maria da Silva", relation: "Mãe", phone: "5516900000001", isLegal: true, isFinancial: true }] },
       },
     });
   }

@@ -3,8 +3,9 @@
 O script `prisma/demo-data.ts` cria uma clínica "de mentira" para apresentar o sistema ou treinar a equipe:
 
 - 30 pacientes fictícios (16 adultos e 14 crianças com responsável), alguns com convênio, alguns sem WhatsApp e alguns com alerta na ficha;
+- telefones que não existem de verdade, no formato (16) 90000-0NNN, para que nenhuma mensagem chegue a um desconhecido; os pacientes fictícios ficam sem CPF, porque qualquer CPF válido pode pertencer a alguém;
 - 5 profissionais fictícios (fono, audiologia e psicologia) e 2 convênios fictícios;
-- 5 semanas de agenda (as anteriores, a atual e a seguinte) com sessões semanais fixas, avaliações e exames avulsos;
+- 5 semanas de agenda (as 2 semanas anteriores, a atual e as 2 seguintes; num domingo, a "atual" já terminou) com sessões semanais fixas, avaliações e exames avulsos;
 - todos os status: realizado, confirmado, agendado, faltou, falta reposta com encaixe, cancelado e remarcado;
 - o próximo dia de atendimento com alguns lembretes já enviados e a maioria pendente (para treinar a tela Lembretes).
 
