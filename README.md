@@ -16,6 +16,7 @@ Primeiro cliente: Instituto de Fonoaudiologia Inayara de Carvalho Curti (Ribeir�
 
 - Login com 7 perfis (Proprietário, Administrador, Secretária, Psicólogo, Fonoaudiólogo, Financeiro, Auditoria)
 - Cadastro de pacientes: dados pessoais, contatos, responsável legal e financeiro, convênio e carteirinha com validade, consentimento LGPD
+- Dados fictícios para demonstração: `npm run demo:criar` / `demo:limpar` (veja docs/DEMONSTRACAO.md)
 - Busca por nome, CPF, telefone/WhatsApp em qualquer formato ou @instagram (base da identificação automática)
 - Ficha do paciente com observações em destaque, próximos atendimentos, histórico e resumo de faltas
 - Agenda por sala e profissional, sessões semanais recorrentes, **conflitos de sala e de profissional bloqueados no próprio banco**

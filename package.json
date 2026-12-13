@@ -10,6 +10,8 @@
     "test": "vitest run",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
+    "demo:criar": "tsx prisma/demo-data.ts",
+    "demo:limpar": "tsx prisma/demo-data.ts --limpar",
     "postinstall": "prisma generate"
   },
   "dependencies": {
