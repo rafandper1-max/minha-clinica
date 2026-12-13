@@ -1,5 +1,7 @@
 # Implantação em um servidor (passo a passo)
 
+> Prefere não cuidar de servidor? O caminho recomendado é publicar na nuvem: [PUBLICACAO.md](PUBLICACAO.md).
+
 Cada cliente roda em uma instalação separada: seu próprio banco, seus próprios segredos e backups. Isso isola os dados de saúde de cada clínica (LGPD) e permite atualizar um cliente por vez.
 
 ## 0. Antes de começar

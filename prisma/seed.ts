@@ -63,16 +63,20 @@ async function main() {
   // (o e-mail do proprietário se troca em Configurações → Usuários).
   const owner = await db.user.findFirst({ where: { role: "PROPRIETARIO" } });
   if (!owner) {
+    // Na nuvem (Vercel), defina SENHA_INICIAL_PROPRIETARIO e PROPRIETARIO_EMAIL nas variáveis do projeto:
+    // assim a senha não aparece no log de publicação. Sem elas, vale o cliente.json e uma senha aleatória.
+    const definida = Boolean(process.env.SENHA_INICIAL_PROPRIETARIO);
     const password = process.env.SENHA_INICIAL_PROPRIETARIO || crypto.randomBytes(9).toString("base64url");
+    const email = (process.env.PROPRIETARIO_EMAIL || cfg.proprietario.email).trim().toLowerCase();
     await db.user.create({
       data: {
-        name: cfg.proprietario.nome, email: cfg.proprietario.email.toLowerCase(),
+        name: cfg.proprietario.nome, email,
         passwordHash: await bcrypt.hash(password, 12), role: "PROPRIETARIO", mustChangePassword: true,
       },
     });
     console.log("\n================ ACESSO INICIAL ================");
-    console.log(`E-mail: ${cfg.proprietario.email}`);
-    console.log(`Senha:  ${password}`);
+    console.log(`E-mail: ${email}`);
+    console.log(definida ? "Senha:  a definida em SENHA_INICIAL_PROPRIETARIO" : `Senha:  ${password}`);
     console.log("Troque a senha no primeiro acesso. Esta senha não será mostrada de novo.");
     console.log("================================================\n");
   } else {

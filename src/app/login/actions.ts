@@ -12,7 +12,7 @@ import { hashRecovery, openSecret, verifyTotp } from "@/lib/totp";
 const cookieOpts = (maxAge: number) => ({
   httpOnly: true,
   sameSite: "lax" as const,
-  secure: process.env.COOKIE_SECURE === "1",
+  secure: process.env.COOKIE_SECURE === "1" || process.env.VERCEL === "1",
   maxAge,
   path: "/",
 });

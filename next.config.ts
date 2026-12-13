@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  // Docker usa o build "standalone"; na Vercel o build padrão é o certo.
+  output: process.env.VERCEL ? undefined : "standalone",
   outputFileTracingIncludes: { "/**": ["./clientes/**/*"] },
   poweredByHeader: false,
   // Importação de planilhas envia o arquivo por server action (padrão do Next: 1 MB)
