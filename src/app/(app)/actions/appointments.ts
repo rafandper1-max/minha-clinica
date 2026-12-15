@@ -5,8 +5,10 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { appointmentScope, patientScope, requireUser } from "@/lib/auth";
 import { spDateTime } from "@/lib/format";
-import { createAppointments, moveAppointment, ScheduleConflictError, weeklyDates } from "@/lib/scheduling";
-import { fmtDateTime } from "@/lib/format";
+import crypto from "node:crypto";
+import { createAppointments, findConflicts, moveAppointment, PackageError, ScheduleConflictError, type NewAppointment } from "@/lib/scheduling";
+import { recurringDates } from "@/lib/recurrence";
+import { fmtDate, fmtDateTime } from "@/lib/format";
 
 const NewSchema = z.object({
   patientId: z.string().min(1),
@@ -16,7 +18,12 @@ const NewSchema = z.object({
   insuranceId: z.string().optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   time: z.string().regex(/^\d{2}:\d{2}$/),
-  repeat: z.coerce.number().int().min(1).max(52).default(1),
+  // Recorrência: a cada N semanas (0 = não repete), dias da semana, quantidade e/ou data limite
+  everyWeeks: z.coerce.number().int().refine((n) => [0, 1, 2, 4].includes(n)).default(0),
+  count: z.coerce.number().int().min(1).max(104).default(1),
+  until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  onConflict: z.enum(["parar", "pular"]).default("parar"),
+  packageId: z.string().optional(),
   compensatesId: z.string().optional(),
   rescheduledFromId: z.string().optional(),
   notes: z.string().optional(),
@@ -30,31 +37,65 @@ export async function scheduleAppointment(_prev: ActionResult, form: FormData): 
   const parsed = NewSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: "Preencha paciente, profissional, sala, serviço, data e hora." };
   const d = parsed.data;
-  const dates = d.compensatesId || d.rescheduledFromId ? [d.date] : weeklyDates(d.date, d.repeat);
+  const single = !!(d.compensatesId || d.rescheduledFromId);
+  const weekdays = form.getAll("weekdays").map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+  const dates = single ? [d.date] : recurringDates(d.date, { everyWeeks: d.everyWeeks, weekdays, count: d.count, until: d.until });
+  const seriesId = dates.length > 1 ? crypto.randomUUID() : null;
+  let items: NewAppointment[] = dates.map((date) => ({
+    patientId: d.patientId,
+    professionalId: d.professionalId,
+    roomId: d.roomId,
+    serviceId: d.serviceId,
+    insuranceId: d.insuranceId,
+    startsAt: spDateTime(date, d.time),
+    compensatesId: d.compensatesId,
+    rescheduledFromId: d.rescheduledFromId,
+    notes: d.notes,
+    packageId: d.packageId,
+    seriesId,
+  }));
+  let skipped: Date[] = [];
+  if (items.length > 1 && d.onConflict === "pular") {
+    const busy = await findConflicts(items);
+    skipped = items.filter((_, i) => busy.has(i)).map((i) => i.startsAt);
+    items = items.filter((_, i) => !busy.has(i));
+    if (items.length === 0) return { ok: false, message: "Todos os horários da série estão ocupados. Nada foi agendado." };
+  }
   try {
-    const created = await createAppointments(
-      dates.map((date) => ({
-        patientId: d.patientId,
-        professionalId: d.professionalId,
-        roomId: d.roomId,
-        serviceId: d.serviceId,
-        insuranceId: d.insuranceId,
-        startsAt: spDateTime(date, d.time),
-        compensatesId: d.compensatesId,
-        rescheduledFromId: d.rescheduledFromId,
-        notes: d.notes,
-      })),
-    );
-    await audit(user.id, "agendar", "Appointment", created[0]?.id, { ids: created.map((c) => c.id) });
+    const created = await createAppointments(items);
+    await audit(user.id, "agendar", "Appointment", created[0]?.id, {
+      ids: created.map((c) => c.id), ...(seriesId ? { serie: seriesId } : {}), ...(d.packageId ? { pacote: d.packageId } : {}),
+      ...(skipped.length ? { puladas: skipped.map((x) => x.toISOString()) } : {}),
+    });
     revalidatePath("/agenda");
     revalidatePath(`/pacientes/${d.patientId}`);
-    return { ok: true, message: created.length > 1 ? `${created.length} atendimentos agendados.` : "Atendimento agendado." };
+    const head = created.length > 1 ? `${created.length} sessões agendadas (até ${fmtDate(created[created.length - 1].startsAt)}).` : "Atendimento agendado.";
+    const skip = skipped.length ? ` Puladas por conflito: ${skipped.map(fmtDateTime).join(", ")}.` : "";
+    return { ok: true, message: head + skip };
   } catch (err) {
     if (err instanceof ScheduleConflictError) {
-      return { ok: false, message: `Conflito: ${err.which} ocupado(a) em ${fmtDateTime(err.when)}. Nada foi agendado.` };
+      const hint = items.length > 1 ? " Para agendar os outros horários, escolha \"pular datas ocupadas\"." : "";
+      return { ok: false, message: `Conflito: ${err.which} ocupado(a) em ${fmtDateTime(err.when)}. Nada foi agendado.${hint}` };
     }
+    if (err instanceof PackageError) return { ok: false, message: `${err.message} Nada foi agendado.` };
     throw err;
   }
+}
+
+/** Cancela as sessões futuras (ainda não iniciadas) de uma série recorrente, a partir de uma sessão. */
+export async function cancelSeries(appointmentId: string): Promise<ActionResult> {
+  const user = await requireUser("schedule:write");
+  const appt = await db.appointment.findUnique({ where: { id: appointmentId } });
+  if (!appt?.seriesId) return { ok: false, message: "Este atendimento não faz parte de uma série." };
+  const r = await db.appointment.updateMany({
+    where: { seriesId: appt.seriesId, startsAt: { gte: appt.startsAt }, status: { in: ["AGENDADO", "CONFIRMADO"] }, arrivedAt: null },
+    data: { status: "CANCELADO" },
+  });
+  await audit(user.id, "cancelar_serie", "Appointment", appt.id, { serie: appt.seriesId, canceladas: r.count });
+  revalidatePath("/");
+  revalidatePath("/agenda");
+  revalidatePath(`/pacientes/${appt.patientId}`);
+  return { ok: true, message: `${r.count} sessão(ões) da série cancelada(s) a partir de ${fmtDate(appt.startsAt)}.` };
 }
 
 const TRANSITIONS = ["confirmar", "chegou", "iniciar", "finalizar", "faltou", "cancelar"] as const;

@@ -45,24 +45,73 @@ enum AppointmentKind {
   ENCAIXE
 }
 
+// Tipo do item no cadastro de produtos e serviços
+enum ServiceKind {
+  CONSULTA
+  AVALIACAO
+  SESSAO
+  EXAME
+  PRODUTO
+  OUTRO
+}
+
+// Pacote do paciente: pago (particular), autorizado pelo convênio ou cortesia
+enum PackageOrigin {
+  PARTICULAR
+  CONVENIO
+  CORTESIA
+}
+
+enum PackageStatus {
+  ATIVO
+  CANCELADO
+}
+
+// Como o profissional é remunerado
+enum PayModel {
+  NENHUM
+  POR_HORA
+  POR_ATENDIMENTO
+  PERCENTUAL
+}
+
+// Fechamento de pagamento do profissional: nada é pago sem aprovação do proprietário
+enum PayoutStatus {
+  PREVISTO
+  APROVADO
+  PAGO
+  CANCELADO
+}
+
+enum CashType {
+  ENTRADA
+  SAIDA
+}
+
+enum CashStatus {
+  PREVISTO
+  REALIZADO
+  CANCELADO
+}
+
 model User {
-  id             String        @id @default(cuid())
-  name           String
-  email          String        @unique
-  passwordHash   String
-  role           Role
-  active         Boolean       @default(true)
+  id                 String        @id @default(cuid())
+  name               String
+  email              String        @unique
+  passwordHash       String
+  role               Role
+  active             Boolean       @default(true)
   // Senha provisória (criada ou redefinida pelo administrador): pedir troca no próximo acesso
-  mustChangePassword Boolean   @default(false)
+  mustChangePassword Boolean       @default(false)
   // Link secreto da assinatura de calendário (ICS) no celular; gerar de novo invalida o antigo
-  calendarToken  String?       @unique
+  calendarToken      String?       @unique
   // Verificação em duas etapas (app autenticador): segredo cifrado, data de ativação e códigos de recuperação (hash)
-  totpSecret     String?
-  totpEnabledAt  DateTime?
-  recoveryCodes  String[]      @default([])
-  professional   Professional?
-  createdAt      DateTime      @default(now())
-  auditLogs      AuditLog[]
+  totpSecret         String?
+  totpEnabledAt      DateTime?
+  recoveryCodes      String[]      @default([])
+  professional       Professional?
+  createdAt          DateTime      @default(now())
+  auditLogs          AuditLog[]
 }
 
 model Specialty {
@@ -76,18 +125,29 @@ model Specialty {
 }
 
 model Professional {
-  id            String           @id @default(cuid())
+  id            String               @id @default(cuid())
   name          String
   council       Council
   councilNumber String
-  specialty     Specialty        @relation(fields: [specialtyId], references: [id])
+  specialty     Specialty            @relation(fields: [specialtyId], references: [id])
   specialtyId   String
-  user          User?            @relation(fields: [userId], references: [id])
-  userId        String?          @unique
-  color         String           @default("#2EAAF5")
-  active        Boolean          @default(true)
+  user          User?                @relation(fields: [userId], references: [id])
+  userId        String?              @unique
+  color         String               @default("#2EAAF5")
+  active        Boolean              @default(true)
+  // Remuneração: por hora trabalhada, por atendimento ou % do valor do atendimento
+  payModel      PayModel             @default(NENHUM)
+  payRateCents  Int? // valor da hora ou do atendimento
+  payPercent    Float? // % do valor do atendimento (modelo PERCENTUAL)
+  payNoShow     Boolean              @default(false) // falta do paciente também é paga
+  pixKey        String?
+  payNotes      String?
   appointments  Appointment[]
   patients      CareAssignment[]
+  packages      SessionPackage[]
+  workLogs      WorkLog[]
+  payouts       ProfessionalPayout[]
+  cashEntries   CashEntry[]
 }
 
 model Room {
@@ -98,25 +158,144 @@ model Room {
   appointments Appointment[]
 }
 
+// Produtos e serviços da clínica (consulta, sessão, avaliação, exame, produto…)
 model Service {
-  id           String        @id @default(cuid())
+  id           String           @id @default(cuid())
   name         String
+  kind         ServiceKind      @default(SESSAO)
+  description  String?
   tussCode     String?
   durationMin  Int
   priceCents   Int
-  specialty    Specialty     @relation(fields: [specialtyId], references: [id])
+  specialty    Specialty        @relation(fields: [specialtyId], references: [id])
   specialtyId  String
-  active       Boolean       @default(true)
+  active       Boolean          @default(true)
   appointments Appointment[]
+  plans        PackagePlan[]
+  packages     SessionPackage[]
+}
+
+// Pacote vendido pela clínica (ex.: "10 sessões de fonoterapia"): modelo usado ao abrir o pacote do paciente
+model PackagePlan {
+  id           String           @id @default(cuid())
+  name         String
+  service      Service          @relation(fields: [serviceId], references: [id])
+  serviceId    String
+  sessions     Int
+  priceCents   Int
+  validityDays Int?
+  active       Boolean          @default(true)
+  packages     SessionPackage[]
+}
+
+// Pacote ou autorização de sessões de um paciente: quantas foram liberadas, usadas, agendadas e o saldo
+model SessionPackage {
+  id             String             @id @default(cuid())
+  patient        Patient            @relation(fields: [patientId], references: [id])
+  patientId      String
+  service        Service            @relation(fields: [serviceId], references: [id])
+  serviceId      String
+  plan           PackagePlan?       @relation(fields: [planId], references: [id])
+  planId         String?
+  professional   Professional?      @relation(fields: [professionalId], references: [id])
+  professionalId String?
+  origin         PackageOrigin      @default(PARTICULAR)
+  insurance      InsuranceProvider? @relation(fields: [insuranceId], references: [id])
+  insuranceId    String?
+  authorization  String? // nº da guia/senha do convênio
+  sessionsTotal  Int
+  priceCents     Int                @default(0)
+  startsOn       DateTime           @db.Date
+  expiresOn      DateTime?          @db.Date
+  // Falta não compensada consome uma sessão do pacote
+  noShowConsumes Boolean            @default(true)
+  status         PackageStatus      @default(ATIVO)
+  notes          String?
+  createdById    String?
+  createdAt      DateTime           @default(now())
+  appointments   Appointment[]
+  cashEntries    CashEntry[]
+
+  @@index([patientId])
+}
+
+// Horas trabalhadas fora da agenda (reunião, plantão, supervisão), para quem recebe por hora
+model WorkLog {
+  id             String              @id @default(cuid())
+  professional   Professional        @relation(fields: [professionalId], references: [id])
+  professionalId String
+  date           DateTime            @db.Date
+  minutes        Int
+  description    String
+  payout         ProfessionalPayout? @relation(fields: [payoutId], references: [id])
+  payoutId       String?
+  createdById    String?
+  createdAt      DateTime            @default(now())
+}
+
+// Fechamento do período de um profissional: gera a saída prevista no fluxo de caixa
+model ProfessionalPayout {
+  id               String        @id @default(cuid())
+  professional     Professional  @relation(fields: [professionalId], references: [id])
+  professionalId   String
+  periodStart      DateTime      @db.Date
+  periodEnd        DateTime      @db.Date
+  payModel         PayModel
+  rateCents        Int?
+  percent          Float?
+  appointmentCount Int
+  minutes          Int
+  grossCents       Int
+  adjustmentCents  Int           @default(0)
+  totalCents       Int
+  dueDate          DateTime      @db.Date
+  status           PayoutStatus  @default(PREVISTO)
+  notes            String?
+  createdById      String?
+  createdAt        DateTime      @default(now())
+  approvedById     String?
+  approvedAt       DateTime?
+  paidById         String?
+  paidAt           DateTime?
+  appointments     Appointment[]
+  workLogs         WorkLog[]
+  cashEntry        CashEntry?
+}
+
+// Lançamento do financeiro (contas a receber e a pagar); alimenta o fluxo de caixa
+model CashEntry {
+  id             String              @id @default(cuid())
+  type           CashType
+  category       String
+  description    String
+  amountCents    Int
+  dueDate        DateTime            @db.Date
+  status         CashStatus          @default(PREVISTO)
+  paidAt         DateTime?           @db.Date
+  method         String?
+  patient        Patient?            @relation(fields: [patientId], references: [id])
+  patientId      String?
+  professional   Professional?       @relation(fields: [professionalId], references: [id])
+  professionalId String?
+  package        SessionPackage?     @relation(fields: [packageId], references: [id])
+  packageId      String?
+  payout         ProfessionalPayout? @relation(fields: [payoutId], references: [id])
+  payoutId       String?             @unique
+  createdById    String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([dueDate])
 }
 
 model InsuranceProvider {
-  id       String             @id @default(cuid())
-  name     String             @unique
-  ansCode  String?
-  active   Boolean            @default(true)
-  patients PatientInsurance[]
+  id           String             @id @default(cuid())
+  name         String             @unique
+  ansCode      String?
+  active       Boolean            @default(true)
+  patients     PatientInsurance[]
   appointments Appointment[]
+  packages     SessionPackage[]
 }
 
 model Patient {
@@ -142,6 +321,8 @@ model Patient {
   insurances    PatientInsurance[]
   appointments  Appointment[]
   careTeam      CareAssignment[]
+  packages      SessionPackage[]
+  cashEntries   CashEntry[]
 }
 
 model Contact {
@@ -170,14 +351,14 @@ model Guardian {
 }
 
 model PatientInsurance {
-  id          String            @id @default(cuid())
-  patient     Patient           @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  patientId   String
-  provider    InsuranceProvider @relation(fields: [providerId], references: [id])
-  providerId  String
-  plan        String?
-  cardNumber  String
-  validUntil  DateTime?         @db.Date
+  id         String            @id @default(cuid())
+  patient    Patient           @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patientId  String
+  provider   InsuranceProvider @relation(fields: [providerId], references: [id])
+  providerId String
+  plan       String?
+  cardNumber String
+  validUntil DateTime?         @db.Date
 }
 
 // Vínculo paciente ↔ profissional: define quem o profissional pode ver ("somente seus pacientes")
@@ -192,55 +373,65 @@ model CareAssignment {
 }
 
 model Appointment {
-  id             String             @id @default(cuid())
-  patient        Patient            @relation(fields: [patientId], references: [id])
-  patientId      String
-  professional   Professional       @relation(fields: [professionalId], references: [id])
-  professionalId String
-  room           Room               @relation(fields: [roomId], references: [id])
-  roomId         String
-  service        Service            @relation(fields: [serviceId], references: [id])
-  serviceId      String
-  insurance      InsuranceProvider? @relation(fields: [insuranceId], references: [id])
-  insuranceId    String?
-  startsAt       DateTime
-  endsAt         DateTime
-  status         AppointmentStatus  @default(AGENDADO)
-  kind           AppointmentKind    @default(REGULAR)
-  priceCents     Int
-  notes          String?
+  id                String              @id @default(cuid())
+  patient           Patient             @relation(fields: [patientId], references: [id])
+  patientId         String
+  professional      Professional        @relation(fields: [professionalId], references: [id])
+  professionalId    String
+  room              Room                @relation(fields: [roomId], references: [id])
+  roomId            String
+  service           Service             @relation(fields: [serviceId], references: [id])
+  serviceId         String
+  insurance         InsuranceProvider?  @relation(fields: [insuranceId], references: [id])
+  insuranceId       String?
+  startsAt          DateTime
+  endsAt            DateTime
+  status            AppointmentStatus   @default(AGENDADO)
+  kind              AppointmentKind     @default(REGULAR)
+  priceCents        Int
+  notes             String?
   // Jornada do atendimento
-  arrivedAt      DateTime?
-  startedAt      DateTime?
-  finishedAt     DateTime?
+  arrivedAt         DateTime?
+  startedAt         DateTime?
+  finishedAt        DateTime?
   // Lembrete da véspera enviado por WhatsApp (marcado na tela "Lembretes de amanhã")
-  reminderSentAt DateTime?
-  reminderSentBy String?
+  reminderSentAt    DateTime?
+  reminderSentBy    String?
   // Reagendamento: aponta para o atendimento original
-  rescheduledFrom   Appointment?  @relation("Reschedule", fields: [rescheduledFromId], references: [id])
-  rescheduledFromId String?       @unique
-  rescheduledTo     Appointment?  @relation("Reschedule")
+  rescheduledFrom   Appointment?        @relation("Reschedule", fields: [rescheduledFromId], references: [id])
+  rescheduledFromId String?             @unique
+  rescheduledTo     Appointment?        @relation("Reschedule")
   // Compensação de falta: o encaixe aponta para a falta que ele repõe
-  compensates    Appointment?       @relation("Compensation", fields: [compensatesId], references: [id])
-  compensatesId  String?            @unique
-  compensatedBy  Appointment?       @relation("Compensation")
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  compensates       Appointment?        @relation("Compensation", fields: [compensatesId], references: [id])
+  compensatesId     String?             @unique
+  compensatedBy     Appointment?        @relation("Compensation")
+  // Pacote/autorização de onde a sessão é descontada
+  package           SessionPackage?     @relation(fields: [packageId], references: [id])
+  packageId         String?
+  // Agendamento recorrente: sessões criadas juntas têm o mesmo seriesId
+  seriesId          String?
+  // Fechamento de pagamento do profissional que já incluiu este atendimento
+  payout            ProfessionalPayout? @relation(fields: [payoutId], references: [id])
+  payoutId          String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
 
   @@index([startsAt])
   @@index([patientId, startsAt])
+  @@index([packageId])
+  @@index([seriesId])
 }
 
 // Trilha de auditoria: somente inclusão (UPDATE/DELETE bloqueados por trigger no banco)
 model AuditLog {
-  id        BigInt   @id @default(autoincrement())
-  user      User?    @relation(fields: [userId], references: [id])
-  userId    String?
-  action    String
-  entity    String
-  entityId  String?
-  data      Json?
-  at        DateTime @default(now())
+  id       BigInt   @id @default(autoincrement())
+  user     User?    @relation(fields: [userId], references: [id])
+  userId   String?
+  action   String
+  entity   String
+  entityId String?
+  data     Json?
+  at       DateTime @default(now())
 
   @@index([entity, entityId])
 }

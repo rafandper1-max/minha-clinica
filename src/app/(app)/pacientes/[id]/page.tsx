@@ -15,6 +15,10 @@ import { pickWhatsApp } from "@/lib/whatsapp";
 import { getClient } from "@/lib/branding";
 import { spDateOf, spMinutesOf, fmtHM } from "@/lib/calendar";
 import { ConfirmButton } from "@/components/confirm-button";
+import { ORIGIN_LABEL, PACKAGE_APPTS, packageBalance, packageSituation, SITUATION_LABEL } from "@/lib/packages";
+import { todaySP } from "@/lib/format";
+import { centsToInput } from "@/lib/money";
+import { OpenPackageButton, PackageActions } from "./packages";
 
 const CONTACT_LABEL = { TELEFONE: "Telefone", WHATSAPP: "WhatsApp", INSTAGRAM: "Instagram", FACEBOOK: "Facebook", EMAIL: "E-mail" };
 
@@ -37,6 +41,21 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
   });
   if (!patient) notFound();
   await audit(user.id, "visualizar", "Patient", patient.id);
+  const canPackages = can(user.role, "packages:write");
+  const packages = await db.sessionPackage.findMany({
+    where: { patientId: patient.id },
+    include: { ...PACKAGE_APPTS, service: true, plan: true, insurance: true, professional: true },
+    orderBy: [{ status: "asc" }, { startsOn: "desc" }],
+  });
+  const today = todaySP();
+  const pkgForm = canPackages
+    ? await Promise.all([
+        db.packagePlan.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+        db.service.findMany({ where: { active: true, kind: { not: "PRODUTO" } }, orderBy: { name: "asc" } }),
+        db.professional.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+        db.insuranceProvider.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+      ])
+    : null;
 
   const now = new Date();
   const upcoming = patient.appointments.filter((a) => a.startsAt >= now && ["AGENDADO", "CONFIRMADO"].includes(a.status)).reverse();
@@ -131,6 +150,71 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
         </div>
       </div>
 
+      <div className="card" id="pacotes">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="h2 mb-0">Pacotes e autorizações de sessões</h2>
+          {pkgForm && patient.active && (
+            <OpenPackageButton
+              patientId={patient.id}
+              today={today}
+              plans={pkgForm[0].map((p) => ({ id: p.id, name: `${p.name} · ${brl(p.priceCents)}`, serviceId: p.serviceId, sessions: p.sessions, price: centsToInput(p.priceCents), validityDays: p.validityDays }))}
+              services={pkgForm[1].map((s) => ({ id: s.id, name: s.name }))}
+              professionals={pkgForm[2].map((p) => ({ id: p.id, name: p.name }))}
+              providers={pkgForm[3].map((p) => ({ id: p.id, name: p.name }))}
+            />
+          )}
+        </div>
+        {packages.length === 0 ? (
+          <p className="text-sm text-gray-500">Nenhum pacote. Abra um pacote (particular) ou registre as sessões autorizadas pelo convênio para controlar o saldo.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead><tr><th>Pacote</th><th>Origem</th><th>Liberadas</th><th>Usadas</th><th>Agendadas</th><th>Saldo</th><th>Validade</th><th>Situação</th><th></th></tr></thead>
+              <tbody>
+                {packages.map((p) => {
+                  const b = packageBalance(p.sessionsTotal, p.noShowConsumes, p.appointments);
+                  const sit = packageSituation(p, b, today);
+                  const pct = Math.round((b.used / b.total) * 100);
+                  return (
+                    <tr key={p.id} className={sit === "cancelado" ? "text-gray-400" : ""}>
+                      <td>
+                        <div className="font-medium">{p.plan?.name ?? p.service.name}</div>
+                        <div className="text-xs text-gray-500">
+                          {p.plan && `${p.service.name} · `}desde {fmtDay(p.startsOn)}{p.professional && ` · ${p.professional.name}`}
+                          {showMoney && p.priceCents > 0 && ` · ${brl(p.priceCents)}`}
+                        </div>
+                        <div className="mt-1 h-1.5 w-32 rounded bg-gray-100"><div className="h-1.5 rounded" style={{ width: `${pct}%`, background: "var(--cor-primaria)" }} /></div>
+                      </td>
+                      <td>{ORIGIN_LABEL[p.origin]}{p.insurance && <div className="text-xs text-gray-500">{p.insurance.name}{p.authorization && ` · nº ${p.authorization}`}</div>}</td>
+                      <td>{b.total}</td>
+                      <td>{b.used}</td>
+                      <td>{b.scheduled}</td>
+                      <td className="font-semibold">{b.available}<span className="text-xs font-normal text-gray-500"> livre(s)</span></td>
+                      <td>{p.expiresOn ? fmtDay(p.expiresOn) : "—"}</td>
+                      <td>
+                        <span className={`rounded px-1.5 py-0.5 text-xs ${sit === "ativo" ? "bg-lime-50 text-lime-800" : sit === "vencido" ? "bg-red-50 text-red-700" : "bg-gray-100 text-gray-600"}`}>{SITUATION_LABEL[sit]}</span>
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {canSchedule && sit === "ativo" && b.available > 0 && <Link className="btn-ghost" href={`/agenda?paciente=${patient.id}&pacote=${p.id}`}>Agendar sessões</Link>}
+                        {canPackages && p.status === "ATIVO" && (
+                          <PackageActions
+                            canCancel
+                            pkg={{
+                              id: p.id, sessionsTotal: p.sessionsTotal, expiresOn: p.expiresOn ? p.expiresOn.toISOString().slice(0, 10) : "",
+                              authorization: p.authorization ?? "", noShowConsumes: p.noShowConsumes, notes: p.notes ?? "",
+                            }}
+                          />
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       <div className="card">
         <h2 className="h2">Próximos atendimentos</h2>
         <AppointmentTable rows={upcoming} canSchedule={canSchedule} patientId={patient.id} wa={wa} />
@@ -157,7 +241,7 @@ function AppointmentTable({ rows, canSchedule, patientId, wa }: { rows: Row[]; c
         {rows.map((a) => (
           <tr key={a.id}>
             <td>{fmtDateTime(a.startsAt)}</td>
-            <td>{a.service.name}{a.kind === "ENCAIXE" && <span className="ml-1 text-xs text-amber-700">encaixe{a.compensates && ` (repõe falta de ${fmtDate(a.compensates.startsAt)})`}</span>}</td>
+            <td>{a.service.name}{a.packageId && <span className="ml-1 rounded bg-sky-50 px-1 text-[10px] text-sky-800">pacote</span>}{a.seriesId && <span className="ml-1 text-[10px] text-gray-400" title="Agendamento recorrente">↻</span>}{a.kind === "ENCAIXE" && <span className="ml-1 text-xs text-amber-700">encaixe{a.compensates && ` (repõe falta de ${fmtDate(a.compensates.startsAt)})`}</span>}</td>
             <td>{a.professional.name}</td>
             <td>{a.room.name}</td>
             <td><StatusBadge status={a.status} /> <span className="text-xs text-gray-500">{absenceLabel(a)}</span></td>

@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import { audit, changes } from "@/lib/audit";
 import { requireUser, type CurrentUser } from "@/lib/auth";
 import { getWhatsAppMode, setSetting } from "@/lib/settings";
+import { parseMoney } from "@/lib/money";
 
 export type SetupState = { ok: boolean; message: string } | null;
 
@@ -175,13 +176,28 @@ const ProfessionalSchema = z.object({
   councilNumber: z.string().trim().min(1, "Informe o número do conselho"),
   specialtyId: z.string().min(1, "Escolha a especialidade"),
   color,
+  payModel: z.enum(["NENHUM", "POR_HORA", "POR_ATENDIMENTO", "PERCENTUAL"]).default("NENHUM"),
+  payRate: z.string().optional().transform((v) => (v?.trim() ? Math.round(parseMoney(v) * 100) : null)).pipe(z.number({ message: "Valor inválido" }).nonnegative("Valor inválido").nullable()),
+  payPercent: z.string().optional().transform((v) => (v?.trim() ? Number(v.replace(",", ".")) : null)).pipe(z.number({ message: "Percentual inválido" }).min(0).max(100, "Percentual até 100").nullable()),
+  payNoShow: z.string().optional().transform((v) => v === "sim"),
+  pixKey: optText,
+  payNotes: optText,
 });
 
 export async function saveProfessional(_prev: SetupState, form: FormData): Promise<SetupState> {
   const admin = await requireUser("setup:write");
   const parsed = ProfessionalSchema.safeParse(fields(form));
   if (!parsed.success) return { ok: false, message: firstError(parsed.error) };
-  const { id: pid, ...data } = parsed.data;
+  const { id: pid, payRate, ...rest } = parsed.data;
+  if (rest.payModel === "POR_HORA" || rest.payModel === "POR_ATENDIMENTO") {
+    if (!payRate) return { ok: false, message: rest.payModel === "POR_HORA" ? "Informe o valor da hora." : "Informe o valor por atendimento." };
+  }
+  if (rest.payModel === "PERCENTUAL" && !rest.payPercent) return { ok: false, message: "Informe o percentual do repasse." };
+  const data = {
+    ...rest,
+    payRateCents: rest.payModel === "POR_HORA" || rest.payModel === "POR_ATENDIMENTO" ? payRate : null,
+    payPercent: rest.payModel === "PERCENTUAL" ? rest.payPercent : null,
+  };
   if (!pid) {
     const p = await db.professional.create({ data });
     await audit(admin.id, "criar", "Professional", p.id, data);
@@ -191,7 +207,7 @@ export async function saveProfessional(_prev: SetupState, form: FormData): Promi
   if (!before) return { ok: false, message: "Profissional não encontrado." };
   await db.professional.update({ where: { id: pid }, data });
   if (before.userId && before.name !== data.name) await db.user.update({ where: { id: before.userId }, data: { name: data.name } });
-  await audit(admin.id, "editar", "Professional", pid, changes(before, data, ["name", "council", "councilNumber", "specialtyId", "color"]));
+  await audit(admin.id, "editar", "Professional", pid, changes(before, data, ["name", "council", "councilNumber", "specialtyId", "color", "payModel", "payRateCents", "payPercent", "payNoShow", "pixKey", "payNotes"]));
   return done("Alterações salvas.");
 }
 
@@ -248,15 +264,22 @@ export async function toggleRoom(rid: string): Promise<SetupState> {
 
 /* ============================ Serviços e preços ============================ */
 
-const ServiceSchema = z.object({
-  id,
-  name: z.string().trim().min(2, "Informe o nome do serviço"),
-  specialtyId: z.string().min(1, "Escolha a especialidade"),
-  durationMin: z.coerce.number().int().min(5, "Duração mínima de 5 minutos").max(480),
-  // Aceita "150", "150.5", "150,00" ou "1.500,00"
-  price: z.string().trim().transform((v) => Number(v.includes(",") ? v.replace(/\./g, "").replace(",", ".") : v)).pipe(z.number({ message: "Preço inválido" }).nonnegative("Preço inválido")),
-  tussCode: optText,
-});
+const KINDS = ["CONSULTA", "AVALIACAO", "SESSAO", "EXAME", "PRODUTO", "OUTRO"] as const;
+// Aceita "150", "150.5", "150,00" ou "1.500,00"
+const price = z.string().trim().transform(parseMoney).pipe(z.number({ message: "Preço inválido" }).nonnegative("Preço inválido"));
+
+const ServiceSchema = z
+  .object({
+    id,
+    name: z.string().trim().min(2, "Informe o nome"),
+    kind: z.enum(KINDS).default("SESSAO"),
+    specialtyId: z.string().min(1, "Escolha a especialidade"),
+    durationMin: z.coerce.number().int().min(0).max(480).default(0),
+    price,
+    tussCode: optText,
+    description: optText,
+  })
+  .refine((s) => s.kind === "PRODUTO" || s.durationMin >= 5, { message: "Duração mínima de 5 minutos (produtos não precisam de duração)" });
 
 export async function saveService(_prev: SetupState, form: FormData): Promise<SetupState> {
   const admin = await requireUser("setup:write");
@@ -267,12 +290,12 @@ export async function saveService(_prev: SetupState, form: FormData): Promise<Se
   if (!sid) {
     const s = await db.service.create({ data });
     await audit(admin.id, "criar", "Service", s.id, data);
-    return done("Serviço criado.");
+    return done(data.kind === "PRODUTO" ? "Produto criado." : "Serviço criado.");
   }
   const before = await db.service.findUnique({ where: { id: sid } });
   if (!before) return { ok: false, message: "Serviço não encontrado." };
   await db.service.update({ where: { id: sid }, data });
-  await audit(admin.id, "editar", "Service", sid, changes(before, data, ["name", "specialtyId", "durationMin", "priceCents", "tussCode"]));
+  await audit(admin.id, "editar", "Service", sid, changes(before, data, ["name", "kind", "specialtyId", "durationMin", "priceCents", "tussCode", "description"]));
   const note = before.priceCents !== data.priceCents ? " O novo preço vale para os próximos agendamentos; os já marcados mantêm o preço original." : "";
   return done(`Alterações salvas.${note}`);
 }
@@ -284,6 +307,44 @@ export async function toggleService(sid: string): Promise<SetupState> {
   await db.service.update({ where: { id: sid }, data: { active: !s.active } });
   await audit(admin.id, s.active ? "desativar" : "reativar", "Service", sid, { active: { de: s.active, para: !s.active } });
   return done(s.active ? "Serviço desativado (não aparece mais para novos agendamentos)." : "Serviço reativado.");
+}
+
+/* ============================ Pacotes (catálogo) ============================ */
+
+const PlanSchema = z.object({
+  id,
+  name: z.string().trim().min(3, "Dê um nome ao pacote"),
+  serviceId: z.string().min(1, "Escolha o serviço"),
+  sessions: z.coerce.number().int().min(1, "Mínimo de 1 sessão").max(500),
+  price,
+  validityDays: z.string().optional().transform((v) => (v && Number(v) > 0 ? Math.round(Number(v)) : null)),
+});
+
+export async function savePlan(_prev: SetupState, form: FormData): Promise<SetupState> {
+  const admin = await requireUser("setup:write");
+  const parsed = PlanSchema.safeParse(fields(form));
+  if (!parsed.success) return { ok: false, message: firstError(parsed.error) };
+  const { id: pid, price: p, ...rest } = parsed.data;
+  const data = { ...rest, priceCents: Math.round(p * 100) };
+  if (!pid) {
+    const plan = await db.packagePlan.create({ data });
+    await audit(admin.id, "criar", "PackagePlan", plan.id, data);
+    return done("Pacote criado. Ele aparece para escolher ao abrir um pacote na ficha do paciente.");
+  }
+  const before = await db.packagePlan.findUnique({ where: { id: pid } });
+  if (!before) return { ok: false, message: "Pacote não encontrado." };
+  await db.packagePlan.update({ where: { id: pid }, data });
+  await audit(admin.id, "editar", "PackagePlan", pid, changes(before, data, ["name", "serviceId", "sessions", "priceCents", "validityDays"]));
+  return done("Alterações salvas. Pacotes já abertos para pacientes não mudam.");
+}
+
+export async function togglePlan(pid: string): Promise<SetupState> {
+  const admin = await requireUser("setup:write");
+  const p = await db.packagePlan.findUnique({ where: { id: pid } });
+  if (!p) return { ok: false, message: "Pacote não encontrado." };
+  await db.packagePlan.update({ where: { id: pid }, data: { active: !p.active } });
+  await audit(admin.id, p.active ? "desativar" : "reativar", "PackagePlan", pid, { active: { de: p.active, para: !p.active } });
+  return done(p.active ? "Pacote desativado." : "Pacote reativado.");
 }
 
 /* ============================ Convênios ============================ */

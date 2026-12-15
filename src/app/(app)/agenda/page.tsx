@@ -7,11 +7,18 @@ import { parseHM, spDateOf, spMinutesOf, viewRange, type CalendarView, type Colo
 import { formatCpf } from "@/lib/cpf";
 import { pickWhatsApp } from "@/lib/whatsapp";
 import { CalendarBoard } from "./calendar-board";
+import { PACKAGE_APPTS, packageBalance } from "@/lib/packages";
+
+function packageLine(p: { sessionsTotal: number; noShowConsumes: boolean; origin: string; authorization: string | null; plan: { name: string } | null } & { appointments: Parameters<typeof packageBalance>[2] }) {
+  const b = packageBalance(p.sessionsTotal, p.noShowConsumes, p.appointments);
+  const name = p.plan?.name ?? (p.origin === "CONVENIO" ? `Autorização do convênio${p.authorization ? ` nº ${p.authorization}` : ""}` : "Pacote");
+  return `${name} · ${b.used} usada(s), ${b.scheduled} agendada(s), ${b.available} livre(s) de ${b.total}`;
+}
 import type { CalendarProps, CalEvent } from "./types";
 
 type Search = {
   data?: string; v?: string; por?: string; cor?: string; prof?: string; sala?: string; cancelados?: string;
-  paciente?: string; compensa?: string; reagenda?: string;
+  paciente?: string; compensa?: string; reagenda?: string; pacote?: string;
 };
 
 const pick = <T extends string>(value: string | undefined, allowed: readonly T[], fallback: T): T =>
@@ -54,6 +61,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
       include: {
         patient: { include: { contacts: true, guardians: true } },
         professional: { include: { specialty: true } }, room: true, service: true, insurance: true,
+        package: { include: { ...PACKAGE_APPTS, plan: true } },
       },
       orderBy: { startsAt: "asc" },
     }),
@@ -88,6 +96,8 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
       finishedAt: a.finishedAt?.toISOString() ?? null,
       phone: wa?.phone ?? null,
       phoneTo: wa?.to ?? null,
+      seriesId: a.seriesId,
+      packageLabel: a.package ? packageLine(a.package) : null,
     };
   });
 
@@ -111,9 +121,14 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
         },
         orderBy: { name: "asc" },
       }),
-      db.service.findMany({ where: { active: true }, include: { specialty: true }, orderBy: { name: "asc" } }),
+      db.service.findMany({ where: { active: true, kind: { not: "PRODUTO" } }, include: { specialty: true }, orderBy: { name: "asc" } }),
       db.insuranceProvider.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     ]);
+    const openPackages = await db.sessionPackage.findMany({
+      where: { status: "ATIVO", patient: { ...patientScope(user), active: true } },
+      include: { ...PACKAGE_APPTS, service: true, plan: true, insurance: true },
+      orderBy: { startsOn: "asc" },
+    });
     const ref = sp.compensa ?? sp.reagenda;
     const refAppt = ref ? await db.appointment.findUnique({ where: { id: ref } }) : null;
     form = {
@@ -126,6 +141,17 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
       })),
       services: services.map((s) => ({ id: s.id, name: `${s.name} · ${s.specialty.name} (${s.durationMin} min)`, durationMin: s.durationMin, specialty: s.specialty.name })),
       providers: providers.map((p) => ({ id: p.id, name: p.name })),
+      packages: openPackages.flatMap((p) => {
+        const b = packageBalance(p.sessionsTotal, p.noShowConsumes, p.appointments);
+        const expires = p.expiresOn ? p.expiresOn.toISOString().slice(0, 10) : null;
+        if (b.available === 0 || (expires && expires < today)) return [];
+        const name = p.plan?.name ?? (p.origin === "CONVENIO" ? `Autorização ${p.insurance?.name ?? "convênio"}${p.authorization ? ` nº ${p.authorization}` : ""}` : `Pacote ${p.service.name}`);
+        return [{
+          id: p.id, patientId: p.patientId, serviceId: p.serviceId, professionalId: p.professionalId, insuranceId: p.insuranceId,
+          label: `${name} · ${b.available} livre(s) de ${b.total}${expires ? ` · vence ${fmtDay(p.expiresOn!)}` : ""}`,
+          available: b.available, total: b.total, expiresOn: expires,
+        }];
+      }),
       preset:
         sp.paciente || refAppt
           ? {
@@ -136,6 +162,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
               insuranceId: refAppt?.insuranceId ?? undefined,
               compensatesId: sp.compensa,
               rescheduledFromId: sp.reagenda,
+              packageId: refAppt?.packageId ?? sp.pacote ?? undefined,
               label: refAppt
                 ? `${sp.compensa ? "Encaixe para repor a falta" : "Reagendando o atendimento"} de ${fmtDate(refAppt.startsAt)} ${fmtTime(refAppt.startsAt)}`
                 : undefined,

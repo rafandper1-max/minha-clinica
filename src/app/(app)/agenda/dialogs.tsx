@@ -5,7 +5,8 @@ import { canMove, fmtHM, MONTHS, WEEKDAY_SHORT, weekday } from "@/lib/calendar";
 import { StatusBadge } from "@/components/status";
 import { AttendanceButtons } from "@/components/attendance-buttons";
 import { WhatsAppButton } from "@/components/whatsapp-button";
-import { rescheduleAppointment, scheduleAppointment, type ActionResult } from "../actions/appointments";
+import { cancelSeries, rescheduleAppointment, scheduleAppointment, type ActionResult } from "../actions/appointments";
+import { recurringDates } from "@/lib/recurrence";
 import type { CalEvent, CalendarProps, Opt, Resource } from "./types";
 
 export function Modal(props: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
@@ -54,26 +55,46 @@ export function NewAppointmentDialog(props: {
   const [roomId, setRoomId] = useState(props.initial.roomId ?? preset?.roomId ?? "");
   const [state, action, pending] = useActionState<ActionResult, FormData>(scheduleAppointment, null);
   const single = !!(preset?.compensatesId || preset?.rescheduledFromId);
-  const [profId, setProfId] = useState(props.initial.professionalId ?? preset?.professionalId ?? "");
+  const [profId, setProfId] = useState(props.initial.professionalId ?? preset?.professionalId ?? props.form.packages.find((p) => p.id === preset?.packageId)?.professionalId ?? "");
+  const presetPkg = props.form.packages.find((p) => p.id === preset?.packageId);
+  const [serviceId, setServiceId] = useState(preset?.serviceId ?? presetPkg?.serviceId ?? "");
+  const [insuranceId, setInsuranceId] = useState(preset?.insuranceId ?? presetPkg?.insuranceId ?? "");
+  const [packageId, setPackageId] = useState(presetPkg?.id ?? "");
+  const [rec, setRec] = useState(() =>
+    !single && presetPkg && presetPkg.available > 1
+      ? { everyWeeks: 1, weekdays: [] as number[], count: presetPkg.available, until: "" }
+      : { everyWeeks: 0, weekdays: [] as number[], count: 1, until: "" },
+  );
   // Mostra primeiro os serviços da especialidade do profissional escolhido
   const profSpecialty = props.professionals.find((p) => p.id === profId)?.sub;
   const services = profSpecialty ? props.form.services.filter((s) => s.specialty === profSpecialty) : props.form.services;
+  const patientPackages = props.form.packages.filter((p) => p.patientId === patientId);
+  const pkg = patientPackages.find((p) => p.id === packageId);
   useEffect(() => {
     if (state?.ok) {
-      const t = setTimeout(props.onClose, 900);
+      const t = setTimeout(props.onClose, 1500);
       return () => clearTimeout(t);
     }
   }, [state, props.onClose]);
 
-  const sel = (name: string, label: string, opts: Opt[], def: string | undefined, required = true, empty = "Selecione…") => (
-    <div>
-      <label className="label" htmlFor={`n-${name}`}>{label}</label>
-      <select className="input" id={`n-${name}`} name={name} defaultValue={def ?? ""} required={required}>
-        <option value="">{empty}</option>
-        {opts.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-      </select>
-    </div>
+  const choosePackage = (id: string) => {
+    setPackageId(id);
+    const p = props.form.packages.find((x) => x.id === id);
+    if (!p) return;
+    setServiceId(p.serviceId);
+    if (p.professionalId && !profId) setProfId(p.professionalId);
+    setInsuranceId(p.insuranceId ?? "");
+    // Sugere agendar todas as sessões livres do pacote, toda semana
+    if (!single && p.available > 1) setRec((r) => ({ ...r, everyWeeks: r.everyWeeks || 1, count: p.available }));
+  };
+
+  const dates = useMemo(
+    () => (when.date && !single ? recurringDates(when.date, { ...rec, until: rec.until || null }) : when.date ? [when.date] : []),
+    [when.date, rec, single],
   );
+  const overPackage = pkg && dates.length > pkg.available;
+  const afterExpiry = pkg?.expiresOn ? dates.filter((d) => d > pkg.expiresOn!) : [];
+  const dm = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
 
   const chosenPatient = props.form.patients.find((p) => p.id === patientId);
   const offer = chosenPatient && when.date && when.time && props.wa.templates.length
@@ -86,8 +107,22 @@ export function NewAppointmentDialog(props: {
         {preset?.compensatesId && <input type="hidden" name="compensatesId" value={preset.compensatesId} />}
         {preset?.rescheduledFromId && <input type="hidden" name="rescheduledFromId" value={preset.rescheduledFromId} />}
         <div className="sm:col-span-2">
-          <PatientPicker patients={props.form.patients} defaultId={preset?.patientId} onChange={setPatientId} />
+          <PatientPicker patients={props.form.patients} defaultId={preset?.patientId} onChange={(id) => { setPatientId(id); setPackageId(""); }} />
         </div>
+        {patientId && (
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor="n-packageId">Pacote / autorização</label>
+            <select className="input" id="n-packageId" name="packageId" value={packageId} onChange={(e) => choosePackage(e.target.value)}>
+              <option value="">Avulso (sem pacote)</option>
+              {patientPackages.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+            {patientPackages.length === 0 && (
+              <p className="mt-0.5 text-[11px] text-gray-500">
+                Este paciente não tem pacote com saldo. <Link href={`/pacientes/${patientId}#pacotes`} className="underline">Abrir pacote na ficha</Link>
+              </p>
+            )}
+          </div>
+        )}
         <div>
           <label className="label" htmlFor="n-professionalId">Profissional</label>
           <select className="input" id="n-professionalId" name="professionalId" value={profId} onChange={(e) => setProfId(e.target.value)} required>
@@ -95,7 +130,14 @@ export function NewAppointmentDialog(props: {
             {props.professionals.map((p) => <option key={p.id} value={p.id}>{p.name}{p.sub ? ` · ${p.sub}` : ""}</option>)}
           </select>
         </div>
-        {sel("serviceId", "Serviço", services.length ? services : props.form.services, preset?.serviceId)}
+        <div>
+          <label className="label" htmlFor="n-serviceId">Serviço</label>
+          <select className="input" id="n-serviceId" name="serviceId" value={serviceId} onChange={(e) => setServiceId(e.target.value)} required disabled={!!pkg}>
+            <option value="">Selecione…</option>
+            {(pkg || !services.length ? props.form.services : services).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+          {pkg && <input type="hidden" name="serviceId" value={serviceId} />}
+        </div>
         <div>
           <label className="label" htmlFor="n-roomId">Sala</label>
           <select className="input" id="n-roomId" name="roomId" value={roomId} onChange={(e) => setRoomId(e.target.value)} required>
@@ -103,28 +145,96 @@ export function NewAppointmentDialog(props: {
             {props.rooms.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
         </div>
-        {sel("insuranceId", "Convênio", props.form.providers, preset?.insuranceId, false, "Particular")}
         <div>
-          <label className="label" htmlFor="n-date">Data</label>
+          <label className="label" htmlFor="n-insuranceId">Convênio</label>
+          <select className="input" id="n-insuranceId" name="insuranceId" value={insuranceId} onChange={(e) => setInsuranceId(e.target.value)}>
+            <option value="">Particular</option>
+            {props.form.providers.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="n-date">{single || !rec.everyWeeks ? "Data" : "1ª sessão"}</label>
           <input className="input" id="n-date" name="date" type="date" value={when.date} onChange={(e) => setWhen({ ...when, date: e.target.value })} required />
         </div>
         <div>
           <label className="label" htmlFor="n-time">Hora</label>
           <input className="input" id="n-time" name="time" type="time" step={300} value={when.time} onChange={(e) => setWhen({ ...when, time: e.target.value })} required />
         </div>
+
         {!single && (
-          <div>
-            <label className="label" htmlFor="n-repeat">Repetir toda semana (nº de sessões)</label>
-            <input className="input" id="n-repeat" name="repeat" type="number" min={1} max={52} defaultValue={1} />
-          </div>
+          <fieldset className="grid gap-2 rounded-md border border-gray-200 p-3 sm:col-span-2 sm:grid-cols-3">
+            <legend className="px-1 text-xs font-medium text-gray-600">Agendamento recorrente</legend>
+            <div>
+              <label className="label" htmlFor="n-everyWeeks">Repetir</label>
+              <select className="input" id="n-everyWeeks" name="everyWeeks" value={rec.everyWeeks} onChange={(e) => setRec({ ...rec, everyWeeks: Number(e.target.value), count: Number(e.target.value) ? Math.max(rec.count, pkg?.available ?? 4) : 1 })}>
+                <option value={0}>Não repete</option>
+                <option value={1}>Toda semana</option>
+                <option value={2}>A cada 2 semanas</option>
+                <option value={4}>A cada 4 semanas</option>
+              </select>
+            </div>
+            {rec.everyWeeks > 0 && (
+              <>
+                <div>
+                  <label className="label" htmlFor="n-count">Nº de sessões</label>
+                  <input className="input" id="n-count" name="count" type="number" min={1} max={104} value={rec.count} onChange={(e) => setRec({ ...rec, count: Number(e.target.value) || 1 })} />
+                </div>
+                <div>
+                  <label className="label" htmlFor="n-until">Até (opcional)</label>
+                  <input className="input" id="n-until" name="until" type="date" value={rec.until} min={when.date} onChange={(e) => setRec({ ...rec, until: e.target.value })} />
+                </div>
+                <div className="sm:col-span-3">
+                  <span className="label">Dias da semana</span>
+                  <div className="flex flex-wrap gap-1">
+                    {WEEKDAY_SHORT.map((w, i) => {
+                      const on = rec.weekdays.length ? rec.weekdays.includes(i) : when.date ? weekday(when.date) === i : false;
+                      return (
+                        <label key={w} className={`cursor-pointer rounded border px-2 py-1 text-xs ${on ? "border-transparent text-white" : "border-gray-300 text-gray-600"}`} style={on ? { background: "var(--cor-primaria)" } : undefined}>
+                          <input
+                            type="checkbox" name="weekdays" value={i} checked={on} className="sr-only"
+                            onChange={() => {
+                              const base = rec.weekdays.length ? rec.weekdays : when.date ? [weekday(when.date)] : [];
+                              const next = base.includes(i) ? base.filter((x) => x !== i) : [...base, i].sort();
+                              setRec({ ...rec, weekdays: next });
+                            }}
+                          />
+                          {w}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="sm:col-span-3">
+                  <span className="label">Se algum horário estiver ocupado</span>
+                  <div className="flex flex-wrap gap-3 text-sm">
+                    <label className="flex items-center gap-1"><input type="radio" name="onConflict" value="parar" defaultChecked /> não agendar nada e me avisar</label>
+                    <label className="flex items-center gap-1"><input type="radio" name="onConflict" value="pular" /> pular as datas ocupadas</label>
+                  </div>
+                </div>
+              </>
+            )}
+            {dates.length > 1 && (
+              <p className="text-xs text-gray-600 sm:col-span-3">
+                <strong>{dates.length} sessões:</strong> {dates.slice(0, 12).map(dm).join(", ")}{dates.length > 12 && ` … até ${dm(dates[dates.length - 1])}`}
+              </p>
+            )}
+          </fieldset>
         )}
-        <div className={single ? "sm:col-span-2" : ""}>
+        {pkg && (
+          <p className={`rounded p-2 text-xs sm:col-span-2 ${overPackage || afterExpiry.length ? "bg-red-50 text-red-700" : "bg-sky-50 text-sky-800"}`}>
+            Pacote: {pkg.available} sessão(ões) livre(s) de {pkg.total}. Este agendamento usa {dates.length}
+            {overPackage && `: passa do saldo em ${dates.length - pkg.available}. Diminua a quantidade ou abra um novo pacote.`}
+            {afterExpiry.length > 0 && `. ${afterExpiry.length} data(s) depois do vencimento do pacote.`}
+            {!overPackage && !afterExpiry.length && `; restarão ${pkg.available - dates.length} livre(s).`}
+          </p>
+        )}
+        <div className="sm:col-span-2">
           <label className="label" htmlFor="n-notes">Observação</label>
           <input className="input" id="n-notes" name="notes" />
         </div>
         {state && <p className={`text-sm sm:col-span-2 ${state.ok ? "text-lime-700" : "text-red-600"}`}>{state.message}</p>}
         <div className="flex gap-2 sm:col-span-2">
-          <button className="btn" disabled={pending}>{pending ? "Agendando…" : "Agendar"}</button>
+          <button className="btn" disabled={pending}>{pending ? "Agendando…" : dates.length > 1 ? `Agendar ${dates.length} sessões` : "Agendar"}</button>
           <button type="button" className="btn-ghost px-3 text-sm" onClick={props.onClose}>Fechar</button>
           <Link href="/pacientes/novo" className="ml-auto self-center text-xs text-gray-500 hover:underline">Paciente novo? Cadastrar</Link>
         </div>
@@ -236,6 +346,8 @@ export function EventDialog(props: {
           <dd className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: ev.professionalColor }} />{ev.professionalName} · {ev.specialtyName}</dd>
           <dt className="text-gray-500">Sala</dt><dd>{ev.roomName}</dd>
           <dt className="text-gray-500">Convênio</dt><dd>{ev.insuranceName ?? "Particular"}</dd>
+          {ev.packageLabel && (<><dt className="text-gray-500">Pacote</dt><dd>{ev.packageLabel}</dd></>)}
+          {ev.seriesId && (<><dt className="text-gray-500">Recorrência</dt><dd>faz parte de uma série</dd></>)}
           {journey && (<><dt className="text-gray-500">Jornada</dt><dd>{journey}</dd></>)}
           {ev.notes && (<><dt className="text-gray-500">Observação</dt><dd>{ev.notes}</dd></>)}
         </dl>
@@ -264,9 +376,36 @@ export function EventDialog(props: {
           )}
         </div>
 
+        {props.canWrite && ev.seriesId && ["AGENDADO", "CONFIRMADO"].includes(ev.status) && <CancelSeries id={ev.id} onDone={props.onClose} />}
+
         {moving && <MoveForm ev={ev} professionals={props.professionals} rooms={props.rooms} onDone={props.onClose} />}
       </div>
     </Modal>
+  );
+}
+
+function CancelSeries(props: { id: string; onDone: () => void }) {
+  const [result, setResult] = useState<ActionResult>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="text-sm">
+      <button
+        type="button"
+        className="btn-ghost px-3 py-1.5 text-sm text-red-700"
+        disabled={pending || !!result?.ok}
+        onClick={() =>
+          window.confirm("Cancelar esta sessão e todas as seguintes da série (as que ainda não aconteceram)?") &&
+          start(async () => {
+            const r = await cancelSeries(props.id);
+            setResult(r);
+            if (r?.ok) setTimeout(props.onDone, 1200);
+          })
+        }
+      >
+        {pending ? "Cancelando…" : "Cancelar esta e as próximas da série"}
+      </button>
+      {result && <p className={result.ok ? "text-lime-700" : "text-red-600"}>{result.message}</p>}
+    </div>
   );
 }
 

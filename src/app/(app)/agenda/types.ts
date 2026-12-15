@@ -27,6 +27,20 @@ export type CalEvent = {
   finishedAt: string | null;
   phone: string | null; // WhatsApp do paciente ou do responsável
   phoneTo: string | null; // nome do responsável, quando o número é dele
+  seriesId: string | null; // agendamento recorrente
+  packageLabel: string | null; // "Pacote 10 sessões · 3 de 10 usadas"
+};
+
+export type PackageOpt = {
+  id: string;
+  patientId: string;
+  serviceId: string;
+  professionalId: string | null;
+  insuranceId: string | null;
+  label: string;
+  available: number;
+  total: number;
+  expiresOn: string | null;
 };
 
 export type Resource = { id: string; name: string; color?: string; sub?: string };
@@ -55,6 +69,8 @@ export type CalendarProps = {
     patients: (Opt & { hint?: string; phone?: string | null; phoneTo?: string | null })[];
     services: (Opt & { durationMin: number; specialty: string })[];
     providers: Opt[];
+    /** Pacotes/autorizações ativos com sessões livres, de todos os pacientes visíveis */
+    packages: PackageOpt[];
     preset?: {
       patientId?: string;
       professionalId?: string;
@@ -63,6 +79,7 @@ export type CalendarProps = {
       insuranceId?: string;
       compensatesId?: string;
       rescheduledFromId?: string;
+      packageId?: string;
       label?: string;
     };
   };

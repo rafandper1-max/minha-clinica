@@ -7,6 +7,8 @@ import { brl, dayRangeSP, fmtDateTime, fmtDay } from "@/lib/format";
 const ENTITY_LABEL: Record<string, string> = {
   Appointment: "Atendimento", Patient: "Paciente", User: "Usuário", Professional: "Profissional", Room: "Sala",
   Service: "Serviço", InsuranceProvider: "Convênio", Specialty: "Especialidade", Import: "Importação", MessageTemplate: "Modelo de mensagem", Setting: "Preferência",
+  PackagePlan: "Pacote (catálogo)", SessionPackage: "Pacote do paciente", CashEntry: "Lançamento financeiro", WorkLog: "Horas avulsas",
+  ProfessionalPayout: "Fechamento de profissional",
 };
 const ACTION_LABEL: Record<string, string> = {
   criar: "criou", editar: "editou", desativar: "desativou", reativar: "reativou", visualizar: "visualizou",
@@ -15,6 +17,9 @@ const ACTION_LABEL: Record<string, string> = {
   login_falhou: "tentativa de login falhou", trocar_senha: "trocou a senha", redefinir_senha: "redefiniu a senha",
   importar: "importou", whatsapp: "abriu WhatsApp para", lembrete_enviado: "marcou lembrete enviado", lembrete_desfeito: "desmarcou lembrete de", "2fa_falhou": "errou o código de 2 etapas", "2fa_recuperacao": "usou código de recuperação",
   criar_link_calendario: "criou link de agenda", trocar_link_calendario: "trocou link de agenda", desativar_link_calendario: "desativou link de agenda",
+  cancelar_serie: "cancelou a série de", abrir_pacote: "abriu", cancelar_pacote: "cancelou", lancar: "lançou", receber: "registrou recebimento de",
+  pagar: "registrou pagamento de", lancar_horas: "lançou", remover_horas: "removeu", gerar_fechamento: "gerou", aprovar_fechamento: "APROVOU pagamento do",
+  pagar_fechamento: "pagou", cancelar_fechamento: "cancelou",
   novos_codigos_recuperacao: "gerou novos códigos de recuperação", ativar_2fa: "ativou a verificação em duas etapas", desativar_2fa: "desativou a verificação em duas etapas",
 };
 const FIELD_LABEL: Record<string, string> = {

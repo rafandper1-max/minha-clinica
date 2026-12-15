@@ -17,6 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/pacientes", label: "Pacientes" },
     ...(can(user.role, "schedule:write") ? [{ href: "/lembretes", label: "Lembretes" }] : []),
     ...(can(user.role, "absences:financial") || can(user.role, "schedule:write") ? [{ href: "/faltas", label: "Faltas" }] : []),
+    ...(can(user.role, "finance:read") ? [{ href: "/financeiro", label: "Financeiro" }] : []),
     ...(can(user.role, "setup:write") ? [{ href: "/configuracoes", label: "Configurações" }] : []),
     ...(can(user.role, "audit:read") ? [{ href: "/auditoria", label: "Auditoria" }] : []),
   ];

@@ -12,7 +12,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { PrismaClient, type AppointmentStatus, type Council, type Patient, type PatientInsurance, type Professional, type Room, type Service } from "@prisma/client";
+import { PrismaClient, type AppointmentStatus, type Council, type PayModel, type Patient, type PatientInsurance, type Professional, type Room, type Service } from "@prisma/client";
 import { ClientConfigSchema } from "../src/lib/client-config";
 import { addDays, spDateTime, todaySP } from "../src/lib/format";
 import { nextOpenDay, weekStart, weekday } from "../src/lib/calendar";
@@ -38,10 +38,18 @@ async function limpar() {
   const pIds = patients.map((p) => p.id);
   const proIds = pros.map((p) => p.id);
   const apptWhere = { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] };
-  // Desfaz as ligações remarcação/compensação antes de apagar
-  await db.appointment.updateMany({ where: apptWhere, data: { rescheduledFromId: null, compensatesId: null } });
+  // Financeiro ligado aos fictícios: lançamentos, fechamentos, horas avulsas e pacotes
+  const pkgIds = (await db.sessionPackage.findMany({ where: { patientId: { in: pIds } }, select: { id: true } })).map((p) => p.id);
+  const payoutIds = (await db.professionalPayout.findMany({ where: { professionalId: { in: proIds } }, select: { id: true } })).map((p) => p.id);
+  await db.cashEntry.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }, { packageId: { in: pkgIds } }, { payoutId: { in: payoutIds } }] } });
+  // Desfaz as ligações remarcação/compensação/fechamento antes de apagar
+  await db.appointment.updateMany({ where: { OR: [apptWhere, { payoutId: { in: payoutIds } }] }, data: { rescheduledFromId: null, compensatesId: null, payoutId: null } });
+  await db.workLog.deleteMany({ where: { professionalId: { in: proIds } } });
+  await db.professionalPayout.deleteMany({ where: { id: { in: payoutIds } } });
   const appts = await db.appointment.deleteMany({ where: apptWhere });
   await db.careAssignment.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } });
+  await db.appointment.updateMany({ where: { packageId: { in: pkgIds } }, data: { packageId: null } });
+  await db.sessionPackage.deleteMany({ where: { id: { in: pkgIds } } });
   const pats = await db.patient.deleteMany({ where: { id: { in: pIds } } });
   const prs = await db.professional.deleteMany({ where: { id: { in: proIds } } });
   const ins = await db.insuranceProvider.findMany({ where: { name: { endsWith: TAG } }, select: { id: true } });
@@ -103,18 +111,20 @@ async function criar() {
   const spec = (re: RegExp) => specialties.find((s) => re.test(s.name) && s.services.length) ?? specialties.find((s) => s.services.length)!;
 
   // Profissionais fictícios
-  const proDefs: { name: string; council: Council; re: RegExp; color: string; room: RegExp }[] = [
-    { name: "Dra. Camila Fono", council: "CRFA", re: /fono/i, color: "#2EAAF5", room: /01/ },
-    { name: "Dr. Rafael Fono", council: "CRFA", re: /fono/i, color: "#17A589", room: /sensorial/i },
-    { name: "Dra. Helena Audio", council: "CRFA", re: /audio/i, color: "#F5A42A", room: /cabine/i },
-    { name: "Dra. Marina Psi", council: "CRP", re: /psic/i, color: "#7C5CD6", room: /02/ },
-    { name: "Dr. André Psi", council: "CRP", re: /psic/i, color: "#EE2A5C", room: /02/ },
+  // Formas de remuneração variadas, para demonstrar o pagamento de profissionais
+  type Pay = { payModel: PayModel; payRateCents?: number; payPercent?: number };
+  const proDefs: { name: string; council: Council; re: RegExp; color: string; room: RegExp; pay: Pay }[] = [
+    { name: "Dra. Camila Fono", council: "CRFA", re: /fono/i, color: "#2EAAF5", room: /01/, pay: { payModel: "POR_HORA", payRateCents: 7000 } },
+    { name: "Dr. Rafael Fono", council: "CRFA", re: /fono/i, color: "#17A589", room: /sensorial/i, pay: { payModel: "POR_ATENDIMENTO", payRateCents: 6000 } },
+    { name: "Dra. Helena Audio", council: "CRFA", re: /audio/i, color: "#F5A42A", room: /cabine/i, pay: { payModel: "PERCENTUAL", payPercent: 40 } },
+    { name: "Dra. Marina Psi", council: "CRP", re: /psic/i, color: "#7C5CD6", room: /02/, pay: { payModel: "POR_HORA", payRateCents: 8000 } },
+    { name: "Dr. André Psi", council: "CRP", re: /psic/i, color: "#EE2A5C", room: /02/, pay: { payModel: "NENHUM" } },
   ];
   const pros: (Professional & { services: Service[]; home: Room })[] = [];
   for (const [i, p] of proDefs.entries()) {
     const s = spec(p.re);
     const pro = await db.professional.create({
-      data: { name: p.name + TAG, council: p.council, councilNumber: `DEMO-${1000 + i}`, specialtyId: s.id, color: p.color },
+      data: { name: p.name + TAG, council: p.council, councilNumber: `DEMO-${1000 + i}`, specialtyId: s.id, color: p.color, ...p.pay },
     });
     pros.push({ ...pro, services: s.services, home: rooms.find((r) => p.room.test(r.name)) ?? rooms[i % rooms.length] });
   }

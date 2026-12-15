@@ -11,24 +11,31 @@ export type Capability =
   | "users:manage"
   | "absences:financial" // impacto financeiro das faltas
   | "audit:read"
-  | "data:import"; // importar planilhas de pacientes, histórico e agenda
+  | "data:import" // importar planilhas de pacientes, histórico e agenda
+  | "packages:write" // abrir e cancelar pacotes/autorizações de sessões do paciente
+  | "finance:read" // fluxo de caixa, lançamentos, pagamentos de profissionais
+  | "finance:write" // lançar, gerar fechamentos e registrar pagamentos
+  | "payouts:approve"; // aprovar pagamento de profissional (só o proprietário)
 
 const MATRIX: Record<Role, Capability[]> = {
   PROPRIETARIO: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write",
     "attendance:update", "setup:write", "users:manage", "absences:financial", "audit:read", "data:import",
+    "packages:write", "finance:read", "finance:write", "payouts:approve",
   ],
   ADMINISTRADOR: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write",
     "attendance:update", "setup:write", "users:manage", "absences:financial", "audit:read", "data:import",
+    "packages:write", "finance:read", "finance:write",
   ],
   SECRETARIA: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write", "attendance:update",
+    "packages:write",
   ],
   PSICOLOGO: ["patients:read", "schedule:read", "attendance:update"],
   FONOAUDIOLOGO: ["patients:read", "schedule:read", "attendance:update"],
-  FINANCEIRO: ["patients:read", "patients:read-all", "schedule:read", "absences:financial"],
-  AUDITORIA: ["patients:read", "patients:read-all", "schedule:read", "absences:financial", "audit:read"],
+  FINANCEIRO: ["patients:read", "patients:read-all", "schedule:read", "absences:financial", "packages:write", "finance:read", "finance:write"],
+  AUDITORIA: ["patients:read", "patients:read-all", "schedule:read", "absences:financial", "audit:read", "finance:read"],
 };
 
 export function can(role: Role, capability: Capability): boolean {

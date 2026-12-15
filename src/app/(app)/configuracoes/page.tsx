@@ -8,7 +8,11 @@ import { PLACEHOLDERS } from "@/lib/whatsapp";
 import {
   resetUserPassword, resetUserTwoFactor, saveInsurance, saveProfessional, saveRoom, saveService, saveSpecialty, saveUser,
   toggleInsurance, toggleProfessional, toggleRoom, toggleService, toggleSpecialty, toggleUser, saveTemplate, toggleTemplate,
+  savePlan, togglePlan,
 } from "../actions/setup";
+import { centsToInput } from "@/lib/money";
+import { PAY_MODEL_LABEL } from "@/lib/payroll";
+import { KIND_LABEL, SCHEDULABLE_KINDS } from "@/lib/catalog";
 import { CrudTable, type FieldDef } from "./crud-table";
 import { WhatsAppModeForm } from "./whatsapp-mode-form";
 import { getWhatsAppMode } from "@/lib/settings";
@@ -17,7 +21,8 @@ const TABS = [
   ["usuarios", "Usuários e acessos"],
   ["profissionais", "Profissionais"],
   ["salas", "Salas"],
-  ["servicos", "Serviços e preços"],
+  ["servicos", "Produtos e serviços"],
+  ["pacotes", "Pacotes"],
   ["convenios", "Convênios"],
   ["especialidades", "Especialidades"],
   ["mensagens", "Mensagens WhatsApp"],
@@ -56,6 +61,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       {tab === "profissionais" && <Professionals specOptions={specOptions} />}
       {tab === "salas" && <Rooms />}
       {tab === "servicos" && <Services specOptions={specOptions} />}
+      {tab === "pacotes" && <Plans />}
       {tab === "convenios" && <Insurances />}
       {tab === "especialidades" && <Specialties />}
       {tab === "mensagens" && <Templates />}
@@ -122,21 +128,45 @@ async function Professionals({ specOptions }: { specOptions: SpecOpts }) {
       description="Profissionais que aparecem como colunas na agenda. Para dar acesso ao sistema, crie também um usuário na aba Usuários."
       noun="profissional"
       createLabel="+ Novo profissional"
-      columns={["Nome", "Conselho", "Especialidade", "Acesso ao sistema"]}
+      columns={["Nome", "Conselho", "Especialidade", "Remuneração", "Acesso ao sistema"]}
       fields={[
         { name: "name", label: "Nome", required: true, wide: true },
         { name: "council", label: "Conselho", type: "select", required: true, options: [{ value: "CRFA", label: "CRFa (Fonoaudiologia)" }, { value: "CRP", label: "CRP (Psicologia)" }] },
         { name: "councilNumber", label: "Número do conselho", required: true },
         { name: "specialtyId", label: "Especialidade", type: "select", options: specOptions, required: true },
         { name: "color", label: "Cor na agenda", type: "color" },
+        {
+          name: "payModel", label: "Como é pago", type: "select", required: true,
+          options: Object.entries(PAY_MODEL_LABEL).map(([value, label]) => ({ value, label })),
+          help: "Usado no Financeiro para apurar horas, gerar o fechamento e prever o pagamento no fluxo de caixa.",
+        },
+        { name: "payRate", label: "Valor da hora (R$)", type: "money", required: true, showIf: { field: "payModel", values: ["POR_HORA"] }, help: "Horas = duração agendada dos atendimentos realizados + horas avulsas lançadas." },
+        { name: "payRate", label: "Valor por atendimento (R$)", type: "money", required: true, showIf: { field: "payModel", values: ["POR_ATENDIMENTO"] } },
+        { name: "payPercent", label: "Percentual do atendimento (%)", type: "number", required: true, showIf: { field: "payModel", values: ["PERCENTUAL"] } },
+        {
+          name: "payNoShow", label: "Falta do paciente é paga?", type: "select", required: true, showIf: { field: "payModel", values: ["POR_HORA", "POR_ATENDIMENTO", "PERCENTUAL"] },
+          options: [{ value: "nao", label: "Não: só atendimento realizado" }, { value: "sim", label: "Sim: falta também conta" }],
+        },
+        { name: "pixKey", label: "Chave PIX / dados bancários", showIf: { field: "payModel", values: ["POR_HORA", "POR_ATENDIMENTO", "PERCENTUAL"] } },
+        { name: "payNotes", label: "Observações do pagamento", type: "textarea", showIf: { field: "payModel", values: ["POR_HORA", "POR_ATENDIMENTO", "PERCENTUAL"] } },
       ]}
       save={saveProfessional}
       toggle={toggleProfessional}
       rows={pros.map((p) => ({
         id: p.id,
         active: p.active,
-        cells: k([<><Dot color={p.color} />{p.name}</>, `${p.council === "CRFA" ? "CRFa" : "CRP"} ${p.councilNumber}`, p.specialty.name, p.user ? p.user.email : "—"]),
-        values: { name: p.name, council: p.council, councilNumber: p.councilNumber, specialtyId: p.specialtyId, color: p.color },
+        cells: k([
+          <><Dot color={p.color} />{p.name}</>, `${p.council === "CRFA" ? "CRFa" : "CRP"} ${p.councilNumber}`, p.specialty.name,
+          p.payModel === "NENHUM" ? <span className="text-gray-400">—</span>
+            : p.payModel === "PERCENTUAL" ? `${p.payPercent ?? 0}% do atendimento`
+            : `${brl(p.payRateCents ?? 0)} ${p.payModel === "POR_HORA" ? "/ hora" : "/ atendimento"}`,
+          p.user ? p.user.email : "—",
+        ]),
+        values: {
+          name: p.name, council: p.council, councilNumber: p.councilNumber, specialtyId: p.specialtyId, color: p.color,
+          payModel: p.payModel, payRate: centsToInput(p.payRateCents), payPercent: p.payPercent != null ? String(p.payPercent) : "",
+          payNoShow: p.payNoShow ? "sim" : "nao", pixKey: p.pixKey ?? "", payNotes: p.payNotes ?? "",
+        },
       }))}
     />
   );
@@ -162,31 +192,75 @@ async function Rooms() {
   );
 }
 
+const SCHEDULABLE: string[] = SCHEDULABLE_KINDS;
+
 async function Services({ specOptions }: { specOptions: SpecOpts }) {
-  const services = await db.service.findMany({ include: { specialty: true }, orderBy: [{ specialty: { name: "asc" } }, { name: "asc" }] });
+  const services = await db.service.findMany({ include: { specialty: true }, orderBy: [{ kind: "asc" }, { specialty: { name: "asc" } }, { name: "asc" }] });
   return (
     <CrudTable
-      title="Serviços e preços"
-      description="Duração e preço usados ao agendar. Mudar o preço não altera atendimentos já marcados."
-      noun="serviço"
-      createLabel="+ Novo serviço"
-      columns={["Serviço", "Especialidade", "Duração", "Preço", "TUSS"]}
+      title="Produtos e serviços"
+      description="Tudo o que a clínica atende ou vende: consultas, avaliações, sessões, exames e produtos. Duração e preço são usados ao agendar; mudar o preço não altera atendimentos já marcados. Produtos não aparecem na agenda."
+      noun="item"
+      createLabel="+ Novo produto ou serviço"
+      columns={["Nome", "Tipo", "Especialidade", "Duração", "Preço", "TUSS"]}
       fields={[
-        { name: "name", label: "Nome do serviço", required: true, wide: true },
+        { name: "name", label: "Nome", required: true, wide: true, placeholder: "Ex.: Sessão de fonoterapia" },
+        { name: "kind", label: "Tipo", type: "select", required: true, options: Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label })) },
         { name: "specialtyId", label: "Especialidade", type: "select", options: specOptions, required: true },
-        { name: "durationMin", label: "Duração (minutos)", type: "number", required: true },
+        { name: "durationMin", label: "Duração (minutos)", type: "number", required: true, showIf: { field: "kind", values: SCHEDULABLE } },
         { name: "price", label: "Preço (R$)", type: "money", required: true },
         { name: "tussCode", label: "Código TUSS", help: "Opcional; usado no faturamento de convênios." },
+        { name: "description", label: "Descrição", type: "textarea" },
       ]}
       save={saveService}
       toggle={toggleService}
       rows={services.map((s) => ({
         id: s.id,
         active: s.active,
-        cells: k([s.name, <><Dot color={s.specialty.color} />{s.specialty.name}</>, `${s.durationMin} min`, brl(s.priceCents), s.tussCode ?? "—"]),
+        cells: k([
+          s.name, KIND_LABEL[s.kind], <><Dot color={s.specialty.color} />{s.specialty.name}</>,
+          s.kind === "PRODUTO" ? "—" : `${s.durationMin} min`, brl(s.priceCents), s.tussCode ?? "—",
+        ]),
         values: {
-          name: s.name, specialtyId: s.specialtyId, durationMin: String(s.durationMin),
-          price: (s.priceCents / 100).toFixed(2).replace(".", ","), tussCode: s.tussCode ?? "",
+          name: s.name, kind: s.kind, specialtyId: s.specialtyId, durationMin: String(s.durationMin),
+          price: centsToInput(s.priceCents), tussCode: s.tussCode ?? "", description: s.description ?? "",
+        },
+      }))}
+    />
+  );
+}
+
+async function Plans() {
+  const [plans, services] = await Promise.all([
+    db.packagePlan.findMany({ include: { service: true, _count: { select: { packages: true } } }, orderBy: { name: "asc" } }),
+    db.service.findMany({ where: { active: true, kind: { not: "PRODUTO" } }, orderBy: { name: "asc" } }),
+  ]);
+  return (
+    <CrudTable
+      title="Pacotes de sessões"
+      description="Pacotes que a clínica vende (ex.: 10 sessões de fonoterapia). Ao abrir um pacote na ficha do paciente, você escolhe um destes e o sistema controla sessões usadas, agendadas e o saldo. Autorizações de convênio são abertas direto na ficha."
+      noun="pacote"
+      createLabel="+ Novo pacote"
+      columns={["Pacote", "Serviço", "Sessões", "Preço", "Por sessão", "Validade", "Vendidos"]}
+      fields={[
+        { name: "name", label: "Nome do pacote", required: true, wide: true, placeholder: "Ex.: Fonoterapia: 10 sessões" },
+        { name: "serviceId", label: "Serviço", type: "select", required: true, options: services.map((s) => ({ value: s.id, label: s.name })) },
+        { name: "sessions", label: "Quantidade de sessões", type: "number", required: true },
+        { name: "price", label: "Preço do pacote (R$)", type: "money", required: true },
+        { name: "validityDays", label: "Validade (dias)", type: "number", help: "Opcional. Ex.: 90. Depois disso não dá para agendar sessões do pacote." },
+      ]}
+      save={savePlan}
+      toggle={togglePlan}
+      rows={plans.map((p) => ({
+        id: p.id,
+        active: p.active,
+        cells: k([
+          p.name, p.service.name, p.sessions, brl(p.priceCents), brl(Math.round(p.priceCents / p.sessions)),
+          p.validityDays ? `${p.validityDays} dias` : "—", p._count.packages,
+        ]),
+        values: {
+          name: p.name, serviceId: p.serviceId, sessions: String(p.sessions), price: centsToInput(p.priceCents),
+          validityDays: p.validityDays ? String(p.validityDays) : "",
         },
       }))}
     />
