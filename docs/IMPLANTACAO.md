@@ -39,6 +39,8 @@ Se o cliente já existe em `clientes/` (como `inayara-curti`), revise o `cliente
 
 Campos obrigatórios a revisar: `proprietario.email`, `salas`, `servicos` (duração e preço), `convenios`.
 
+Importante: o `cliente.json` só preenche esses cadastros na **primeira** instalação (banco vazio). Depois disso, mudanças de salas, serviços, preços, convênios, especialidades e do proprietário se fazem em **Configurações**; atualizar o sistema nunca sobrescreve o que foi editado lá.
+
 ## 5. Instalação
 
 ```bash

@@ -8,5 +8,7 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login|api/saude|_next|favicon.ico|logo).*)"],
+  // Públicos: login, saúde, arquivos do app instalável (manifesto, ícones, service worker,
+  // página sem conexão) e a assinatura de calendário (protegida pelo código secreto no link)
+  matcher: ["/((?!login|api/saude|_next|favicon.ico|logo|manifest.webmanifest|sw.js|pwa-icon|offline|calendario/).*)"],
 };

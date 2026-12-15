@@ -52,6 +52,14 @@ model User {
   passwordHash   String
   role           Role
   active         Boolean       @default(true)
+  // Senha provisória (criada ou redefinida pelo administrador): pedir troca no próximo acesso
+  mustChangePassword Boolean   @default(false)
+  // Link secreto da assinatura de calendário (ICS) no celular; gerar de novo invalida o antigo
+  calendarToken  String?       @unique
+  // Verificação em duas etapas (app autenticador): segredo cifrado, data de ativação e códigos de recuperação (hash)
+  totpSecret     String?
+  totpEnabledAt  DateTime?
+  recoveryCodes  String[]      @default([])
   professional   Professional?
   createdAt      DateTime      @default(now())
   auditLogs      AuditLog[]
@@ -60,6 +68,9 @@ model User {
 model Specialty {
   id            String         @id @default(cuid())
   name          String         @unique
+  // Cor usada na agenda visual quando colorida por especialidade
+  color         String         @default("#2EAAF5")
+  active        Boolean        @default(true)
   professionals Professional[]
   services      Service[]
 }
@@ -103,6 +114,7 @@ model InsuranceProvider {
   id       String             @id @default(cuid())
   name     String             @unique
   ansCode  String?
+  active   Boolean            @default(true)
   patients PatientInsurance[]
   appointments Appointment[]
 }
@@ -119,6 +131,10 @@ model Patient {
   // Observações importantes exibidas em destaque ao abrir a ficha
   alerts        String?
   consentLgpdAt DateTime?
+  // Inativo: some das buscas e do agendamento, mas a ficha e o histórico são mantidos
+  active        Boolean            @default(true)
+  // Código do paciente no sistema anterior (preenchido pela importação de planilhas)
+  legacyCode    String?            @unique
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
   contacts      Contact[]
@@ -197,6 +213,9 @@ model Appointment {
   arrivedAt      DateTime?
   startedAt      DateTime?
   finishedAt     DateTime?
+  // Lembrete da véspera enviado por WhatsApp (marcado na tela "Lembretes de amanhã")
+  reminderSentAt DateTime?
+  reminderSentBy String?
   // Reagendamento: aponta para o atendimento original
   rescheduledFrom   Appointment?  @relation("Reschedule", fields: [rescheduledFromId], references: [id])
   rescheduledFromId String?       @unique
@@ -224,4 +243,21 @@ model AuditLog {
   at        DateTime @default(now())
 
   @@index([entity, entityId])
+}
+
+// Modelos de mensagem de WhatsApp (abertos no WhatsApp do usuário via link wa.me; nada é enviado automaticamente)
+model MessageTemplate {
+  id        String   @id @default(cuid())
+  key       String   @unique // confirmacao, lembrete, encaixe ou personalizado
+  name      String
+  body      String
+  active    Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+// Preferências gerais da clínica editáveis na tela (chave → valor)
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }

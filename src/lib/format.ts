@@ -37,3 +37,11 @@ export function addDays(date: string, days: number): string {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+
+/**
+ * Datas sem horário (colunas @db.Date: nascimento, validade da carteirinha). O banco devolve meia-noite
+ * em UTC; formatar no fuso de São Paulo mostraria o dia anterior. Por isso usamos UTC aqui.
+ */
+export function fmtDay(d: Date): string {
+  return d.toLocaleDateString("pt-BR", { timeZone: "UTC" });
+}

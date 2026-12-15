@@ -4,10 +4,19 @@ Sistema de gestão para clínicas de fonoaudiologia e psicologia, pensado como *
 
 Primeiro cliente: Instituto de Fonoaudiologia Inayara de Carvalho Curti (Ribeirão Preto - SP).
 
-## O que já funciona (fase 1, MVP)
+## O que já funciona (fase 1)
+
+- **Agenda visual** dia/semana/mês, por profissional ou por sala, cores por especialidade/profissional/situação, clique para agendar e arraste para remarcar
+- **Configurações** com edição e desativação segura (nada é apagado) e auditoria do antes e depois
+- **Importação** de pacientes, histórico e agenda por planilha Excel/CSV ([docs/IMPORTACAO.md](docs/IMPORTACAO.md))
+- **Celular**: app instalável (PWA) e link da agenda para Google Agenda/iPhone
+- **Verificação em duas etapas** (app autenticador) com códigos de recuperação
+- **WhatsApp sem API**: botão na agenda e na ficha abre o WhatsApp de quem clicou com a mensagem pronta (confirmação, lembrete, encaixe, falta); modelos editáveis em Configurações; pode abrir no aplicativo ou direto no WhatsApp Web da recepção (aba fixa)
+- **Lembretes de amanhã**: lista os pacientes do próximo dia de atendimento e abre um por vez com a mensagem pronta, marcando quem já recebeu e quem confirmou
 
 - Login com 7 perfis (Proprietário, Administrador, Secretária, Psicólogo, Fonoaudiólogo, Financeiro, Auditoria)
 - Cadastro de pacientes: dados pessoais, contatos, responsável legal e financeiro, convênio e carteirinha com validade, consentimento LGPD
+- Dados fictícios para demonstração: `npm run demo:criar` / `demo:limpar` (veja docs/DEMONSTRACAO.md)
 - Busca por nome, CPF, telefone/WhatsApp em qualquer formato ou @instagram (base da identificação automática)
 - Ficha do paciente com observações em destaque, próximos atendimentos, histórico e resumo de faltas
 - Agenda por sala e profissional, sessões semanais recorrentes, **conflitos de sala e de profissional bloqueados no próprio banco**

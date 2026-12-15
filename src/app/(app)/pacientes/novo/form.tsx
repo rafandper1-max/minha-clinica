@@ -1,20 +1,33 @@
 "use client";
-import { useActionState } from "react";
-import { createPatient } from "../../actions/patients";
+import { createContext, useActionState, useContext } from "react";
+import Link from "next/link";
+import { createPatient, updatePatient } from "../../actions/patients";
+
+export type PatientInitial = Record<string, string | boolean | undefined>;
+const Initial = createContext<PatientInitial>({});
 
 function Field({ name, label, type = "text", span = 1 }: { name: string; label: string; type?: string; span?: number }) {
+  const init = useContext(Initial);
   return (
     <div className={span === 2 ? "md:col-span-2" : ""}>
       <label className="label" htmlFor={name}>{label}</label>
-      <input className="input" id={name} name={name} type={type} />
+      <input className="input" id={name} name={name} type={type} defaultValue={(init[name] as string | undefined) ?? ""} />
     </div>
   );
 }
 
-export function PatientForm({ providers }: { providers: { id: string; name: string }[] }) {
-  const [state, action, pending] = useActionState(createPatient, null);
+function Check({ name, children }: { name: string; children: React.ReactNode }) {
+  const init = useContext(Initial);
+  return <label className="flex items-center gap-2 text-sm"><input type="checkbox" name={name} defaultChecked={!!init[name]} /> {children}</label>;
+}
+
+/** Formulário de paciente: cadastro novo ou edição (quando recebe patientId e initial). */
+export function PatientForm({ providers, patientId, initial = {} }: { providers: { id: string; name: string }[]; patientId?: string; initial?: PatientInitial }) {
+  const [state, action, pending] = useActionState(patientId ? updatePatient : createPatient, null);
   return (
+    <Initial.Provider value={initial}>
     <form action={action} className="space-y-4">
+      {patientId && <input type="hidden" name="id" value={patientId} />}
       <section className="card grid gap-3 md:grid-cols-2">
         <h2 className="h2 md:col-span-2">Dados pessoais</h2>
         <Field name="name" label="Nome completo *" span={2} />
@@ -36,14 +49,14 @@ export function PatientForm({ providers }: { providers: { id: string; name: stri
         <Field name="respParentesco" label="Parentesco" />
         <Field name="respCpf" label="CPF" />
         <Field name="respTelefone" label="Telefone" />
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="respLegal" /> Responsável legal</label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="respFinanceiro" /> Responsável financeiro</label>
+        <Check name="respLegal">Responsável legal</Check>
+        <Check name="respFinanceiro">Responsável financeiro</Check>
       </section>
       <section className="card grid gap-3 md:grid-cols-2">
         <h2 className="h2 md:col-span-2">Convênio</h2>
         <div>
           <label className="label" htmlFor="convenioId">Convênio</label>
-          <select className="input" id="convenioId" name="convenioId" defaultValue="">
+          <select className="input" id="convenioId" name="convenioId" defaultValue={(initial.convenioId as string) ?? ""}>
             <option value="">Particular / nenhum</option>
             {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
@@ -56,18 +69,21 @@ export function PatientForm({ providers }: { providers: { id: string; name: stri
         <h2 className="h2">Observações</h2>
         <div>
           <label className="label" htmlFor="alerts">Observações importantes (aparecem em destaque na ficha)</label>
-          <input className="input" id="alerts" name="alerts" />
+          <input className="input" id="alerts" name="alerts" defaultValue={(initial.alerts as string) ?? ""} />
         </div>
         <div>
           <label className="label" htmlFor="notes">Outras observações</label>
-          <textarea className="input" id="notes" name="notes" rows={3} />
+          <textarea className="input" id="notes" name="notes" rows={3} defaultValue={(initial.notes as string) ?? ""} />
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="consentLgpd" /> Paciente ou responsável assinou o termo de consentimento LGPD
-        </label>
+        <Check name="consentLgpd">Paciente ou responsável assinou o termo de consentimento LGPD</Check>
       </section>
       {state?.error && <p className="text-sm text-red-600">{state.error}</p>}
-      <button className="btn" disabled={pending}>{pending ? "Salvando…" : "Salvar paciente"}</button>
+      <div className="flex items-center gap-2">
+        <button className="btn" disabled={pending}>{pending ? "Salvando…" : patientId ? "Salvar alterações" : "Salvar paciente"}</button>
+        {patientId && <Link className="btn-ghost px-3 py-1.5 text-sm" href={`/pacientes/${patientId}`}>Cancelar</Link>}
+        {patientId && <span className="text-xs text-gray-500">As alterações ficam registradas na auditoria.</span>}
+      </div>
     </form>
+    </Initial.Provider>
   );
 }

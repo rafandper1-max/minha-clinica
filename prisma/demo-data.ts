@@ -1,0 +1,326 @@
+/**
+ * Dados FICTÍCIOS para demonstração e treinamento: ~30 pacientes e 5 semanas de agenda
+ * (as 2 semanas anteriores, a atual e as 2 seguintes), com todos os status da jornada.
+ *
+ *   npx tsx prisma/demo-data.ts            cria (ou recria) os dados fictícios
+ *   npx tsx prisma/demo-data.ts --limpar   apaga só os dados fictícios
+ *
+ * Tudo o que este script cria é marcado: pacientes com código "DEMO-…", profissionais e convênios
+ * com "(fictício)" no nome. A limpeza apaga só o que tem essas marcas.
+ * Segurança: se o banco já tiver pacientes reais, o script se recusa a rodar (use --forcar só se
+ * tiver certeza de que é uma instalação de teste).
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { PrismaClient, type AppointmentStatus, type Council, type Patient, type PatientInsurance, type Professional, type Room, type Service } from "@prisma/client";
+import { ClientConfigSchema } from "../src/lib/client-config";
+import { addDays, spDateTime, todaySP } from "../src/lib/format";
+import { nextOpenDay, weekStart, weekday } from "../src/lib/calendar";
+
+const db = new PrismaClient();
+const TAG = " (fictício)";
+const CODE = "DEMO-";
+const args = new Set(process.argv.slice(2));
+
+// Sorteio com semente fixa: rodar de novo gera a mesma distribuição (com datas relativas a hoje)
+let seed = 20261213;
+const rnd = () => {
+  seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const pick = <T,>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)];
+
+async function limpar() {
+  const patients = await db.patient.findMany({ where: { legacyCode: { startsWith: CODE } }, select: { id: true } });
+  const pros = await db.professional.findMany({ where: { name: { endsWith: TAG } }, select: { id: true } });
+  const pIds = patients.map((p) => p.id);
+  const proIds = pros.map((p) => p.id);
+  const apptWhere = { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] };
+  // Desfaz as ligações remarcação/compensação antes de apagar
+  await db.appointment.updateMany({ where: apptWhere, data: { rescheduledFromId: null, compensatesId: null } });
+  const appts = await db.appointment.deleteMany({ where: apptWhere });
+  await db.careAssignment.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } });
+  const pats = await db.patient.deleteMany({ where: { id: { in: pIds } } });
+  const prs = await db.professional.deleteMany({ where: { id: { in: proIds } } });
+  const ins = await db.insuranceProvider.findMany({ where: { name: { endsWith: TAG } }, select: { id: true } });
+  let insDeleted = 0;
+  for (const i of ins) {
+    const used = await db.patientInsurance.count({ where: { providerId: i.id } }) + (await db.appointment.count({ where: { insuranceId: i.id } }));
+    if (!used) { await db.insuranceProvider.delete({ where: { id: i.id } }); insDeleted++; }
+  }
+  console.log(`Removidos: ${pats.count} pacientes, ${appts.count} atendimentos, ${prs.count} profissionais e ${insDeleted} convênios fictícios.`);
+}
+
+/**
+ * Telefones de mentira: (16) 90000-0NNN. Nenhum celular real começa com 9 0000, então o botão do
+ * WhatsApp e a tela Lembretes nunca abrem conversa com um desconhecido. CPF não é preenchido:
+ * qualquer CPF válido pode pertencer a alguém.
+ */
+const fakePhone = (n: number) => `5516900000${String(n).padStart(3, "0")}`;
+
+const ADULTOS = [
+  "Mariana Costa Ribeiro", "Carlos Eduardo Nunes", "Fernanda Lopes Martins", "Roberto Almeida Souza", "Juliana Ferraz Pinto",
+  "Antônio Carlos Bezerra", "Patrícia Moura Lima", "José Roberto Teixeira", "Luciana Prado Rocha", "Marcelo Tavares Cunha",
+  "Cláudia Regina Fontes", "Sérgio Henrique Dias", "Aparecida de Fátima Silva", "Renato Barbosa Gomes", "Vera Lúcia Campos",
+  "Paulo César Andrade",
+];
+const CRIANCAS = [
+  ["Lucas Oliveira Santos", "Renata Oliveira", "Mãe"], ["Beatriz Carvalho Mendes", "Thiago Mendes", "Pai"],
+  ["Gabriel Rocha Freitas", "Camila Rocha", "Mãe"], ["Isabela Duarte Lima", "Ana Paula Duarte", "Mãe"],
+  ["Enzo Martins Araújo", "Rodrigo Araújo", "Pai"], ["Valentina Souza Pires", "Daniela Souza", "Mãe"],
+  ["Davi Ferreira Castro", "Priscila Ferreira", "Mãe"], ["Manuela Gonçalves Reis", "Fábio Reis", "Pai"],
+  ["Heitor Barros Moreira", "Simone Barros", "Avó"], ["Alice Cardoso Vieira", "Letícia Cardoso", "Mãe"],
+  ["Theo Ramos Batista", "Eduardo Batista", "Pai"], ["Laura Nogueira Pacheco", "Carolina Nogueira", "Mãe"],
+  ["Miguel Azevedo Correia", "Tatiane Azevedo", "Mãe"], ["Sophia Monteiro Brito", "Gustavo Brito", "Pai"],
+] as const;
+const ALERTAS = [
+  "Prefere horários à tarde", "Usa aparelho auditivo bilateral", "Autorização do convênio vence este mês",
+  "Criança com TEA: evitar sala com muito barulho", "Responsável pede contato só por WhatsApp", null, null, null, null,
+];
+
+type Slot = { start: Date; end: Date };
+const busy = new Map<string, Slot[]>();
+const isFree = (key: string, s: Slot) => !(busy.get(key) ?? []).some((b) => b.start < s.end && s.start < b.end);
+const take = (key: string, s: Slot) => busy.set(key, [...(busy.get(key) ?? []), s]);
+
+async function criar() {
+  const slug = process.env.CLIENTE ?? "_modelo";
+  const cfg = ClientConfigSchema.parse(JSON.parse(fs.readFileSync(path.join(process.cwd(), "clientes", slug, "cliente.json"), "utf8")));
+
+  const real = await db.patient.count({ where: { NOT: [{ legacyCode: { startsWith: CODE } }, { name: { contains: "(demo)" } }] } });
+  if (real > 0 && !args.has("--forcar")) {
+    console.error(`Este banco já tem ${real} paciente(s) que não são fictícios. Por segurança, nada foi feito.`);
+    console.error("Se for mesmo uma instalação de teste, rode de novo com --forcar.");
+    process.exit(1);
+  }
+  await limpar(); // recriar do zero: as datas acompanham o dia de hoje
+
+  const specialties = await db.specialty.findMany({ where: { active: true }, include: { services: { where: { active: true } } } });
+  const rooms = await db.room.findMany({ where: { active: true }, orderBy: { name: "asc" } });
+  if (!specialties.length || !rooms.length) throw new Error("Cadastre ao menos uma especialidade com serviço e uma sala antes.");
+  const spec = (re: RegExp) => specialties.find((s) => re.test(s.name) && s.services.length) ?? specialties.find((s) => s.services.length)!;
+
+  // Profissionais fictícios
+  const proDefs: { name: string; council: Council; re: RegExp; color: string; room: RegExp }[] = [
+    { name: "Dra. Camila Fono", council: "CRFA", re: /fono/i, color: "#2EAAF5", room: /01/ },
+    { name: "Dr. Rafael Fono", council: "CRFA", re: /fono/i, color: "#17A589", room: /sensorial/i },
+    { name: "Dra. Helena Audio", council: "CRFA", re: /audio/i, color: "#F5A42A", room: /cabine/i },
+    { name: "Dra. Marina Psi", council: "CRP", re: /psic/i, color: "#7C5CD6", room: /02/ },
+    { name: "Dr. André Psi", council: "CRP", re: /psic/i, color: "#EE2A5C", room: /02/ },
+  ];
+  const pros: (Professional & { services: Service[]; home: Room })[] = [];
+  for (const [i, p] of proDefs.entries()) {
+    const s = spec(p.re);
+    const pro = await db.professional.create({
+      data: { name: p.name + TAG, council: p.council, councilNumber: `DEMO-${1000 + i}`, specialtyId: s.id, color: p.color },
+    });
+    pros.push({ ...pro, services: s.services, home: rooms.find((r) => p.room.test(r.name)) ?? rooms[i % rooms.length] });
+  }
+
+  // Convênios: os já cadastrados mais dois fictícios
+  for (const n of ["Saúde Mais", "Vida Plena"]) await db.insuranceProvider.create({ data: { name: n + TAG } });
+  const insurers = (await db.insuranceProvider.findMany({ where: { active: true } })).filter((i) => !/particular/i.test(i.name));
+
+  // Pacientes
+  const patients: (Patient & { insurances: PatientInsurance[] })[] = [];
+  const today = todaySP();
+  let n = 0;
+  for (const name of ADULTOS) {
+    n++;
+    const birth = `${1950 + Math.floor(rnd() * 50)}-${String(1 + Math.floor(rnd() * 12)).padStart(2, "0")}-${String(1 + Math.floor(rnd() * 28)).padStart(2, "0")}`;
+    const hasWa = n % 6 !== 0;
+    patients.push(await db.patient.create({
+      data: {
+        name, legacyCode: `${CODE}${String(n).padStart(3, "0")}`, birthDate: new Date(birth),
+        email: `${name.split(" ")[0].toLowerCase().normalize("NFD").replace(/[^a-z]/g, "")}${n}@exemplo.com`,
+        alerts: pick(ALERTAS), consentLgpdAt: new Date(),
+        // Alguns sem WhatsApp, para aparecerem como "sem WhatsApp" nos lembretes
+        contacts: hasWa ? { create: [{ kind: "WHATSAPP", value: fakePhone(n) }] } : undefined,
+        insurances: insurers.length && rnd() < 0.55
+          ? { create: [{ providerId: pick(insurers).id, cardNumber: String(Math.floor(rnd() * 1e12)).padStart(12, "0"), plan: pick(["Enfermaria", "Apartamento", "Básico"]), validUntil: new Date(`${addDays(today, Math.floor(rnd() * 400) - 30)}`) }] }
+          : undefined,
+      },
+      include: { insurances: true },
+    }));
+  }
+  for (const [child, guardian, relation] of CRIANCAS) {
+    n++;
+    const birth = `${2013 + Math.floor(rnd() * 9)}-${String(1 + Math.floor(rnd() * 12)).padStart(2, "0")}-${String(1 + Math.floor(rnd() * 28)).padStart(2, "0")}`;
+    const phone = fakePhone(n);
+    patients.push(await db.patient.create({
+      data: {
+        name: child, legacyCode: `${CODE}${String(n).padStart(3, "0")}`, birthDate: new Date(birth), alerts: pick(ALERTAS), consentLgpdAt: new Date(),
+        guardians: { create: [{ name: guardian, relation, phone: n % 9 === 0 ? null : phone, isLegal: true, isFinancial: true }] },
+        insurances: insurers.length && rnd() < 0.6
+          ? { create: [{ providerId: pick(insurers).id, cardNumber: String(Math.floor(rnd() * 1e12)).padStart(12, "0"), plan: "Ambulatorial", validUntil: new Date(addDays(today, Math.floor(rnd() * 300) + 10)) }] }
+          : undefined,
+      },
+      include: { insurances: true },
+    }));
+  }
+
+  // Semanas: 2 passadas, a atual e 2 futuras
+  const firstMonday = addDays(weekStart(today), -14);
+  const weekdays = [1, 2, 3, 4, 5, ...(cfg.agenda.sabado ? [6] : [])];
+  const hours = [8, 9, 10, 11, 13, 14, 15, 16, 17];
+  const now = new Date();
+  const reminderDay = nextOpenDay(today, cfg.agenda);
+  // Horários já ocupados por atendimentos reais (salas são compartilhadas)
+  const existing = await db.appointment.findMany({
+    where: { startsAt: { gte: spDateTime(addDays(firstMonday, -1), "00:00"), lt: spDateTime(addDays(firstMonday, 36), "00:00") }, status: { notIn: ["CANCELADO", "REAGENDADO"] } },
+    select: { roomId: true, startsAt: true, endsAt: true },
+  });
+  const preload = existing.map((e) => ({ key: `r|${e.roomId}`, slot: { start: e.startsAt, end: e.endsAt } }));
+
+  type Plan = { patient: (typeof patients)[number]; pro: (typeof pros)[number]; serviceId: string; dur: number; price: number; wd: number; hour: number };
+  const plans: Plan[] = [];
+  const recurring = (pro: (typeof pros)[number]) => pro.services.find((s) => /sess/i.test(s.name)) ?? pro.services[0];
+  const fonos = pros.filter((p) => /fono/i.test(p.name));
+  const psis = pros.filter((p) => /psi/i.test(p.name));
+  for (const [i, patient] of patients.entries()) {
+    const isChild = i >= ADULTOS.length;
+    // Crianças: fonoterapia (algumas também psicoterapia). Adultos: psicoterapia ou fonoterapia.
+    const wanted = isChild ? [fonos[i % fonos.length], ...(i % 3 === 0 ? [psis[i % psis.length]] : [])] : [i % 2 ? psis[i % psis.length] : fonos[i % fonos.length]];
+    for (const pro of wanted.filter(Boolean)) {
+      const svc = recurring(pro);
+      for (let tries = 0; tries < 60; tries++) {
+        const wd = pick(weekdays.filter((d) => d !== 6 || isChild));
+        const hour = wd === 6 ? pick([8, 9, 10, 11]) : pick(isChild ? hours.filter((h) => h >= 13) : hours);
+        const key = `${pro.id}|${wd}|${hour}`;
+        if (busy.has(key)) continue;
+        busy.set(key, []);
+        plans.push({ patient, pro, serviceId: svc.id, dur: svc.durationMin, price: svc.priceCents, wd, hour });
+        break;
+      }
+    }
+  }
+
+  const insuranceOf = (p: (typeof patients)[number]) => p.insurances[0]?.providerId ?? null;
+  const findSlot = (pro: (typeof pros)[number], fromDate: string, dur: number, maxDays = 6): { date: string; room: string; slot: Slot } | null => {
+    for (let d = 0; d <= maxDays; d++) {
+      const date = addDays(fromDate, d);
+      if (!weekdays.includes(weekday(date))) continue;
+      for (const h of [...hours].sort(() => rnd() - 0.5)) {
+        const start = spDateTime(date, `${String(h).padStart(2, "0")}:00`);
+        const slot = { start, end: new Date(start.getTime() + dur * 60_000) };
+        if (!isFree(`p|${pro.id}`, slot)) continue;
+        const room = [pro.home, ...rooms].find((r) => isFree(`r|${r.id}`, slot));
+        if (room) return { date, room: room.id, slot };
+      }
+    }
+    return null;
+  };
+
+  let count = 0;
+  const create = async (data: {
+    plan: Plan; slot: Slot; roomId: string; status: AppointmentStatus; kind?: "REGULAR" | "ENCAIXE";
+    rescheduledFromId?: string; compensatesId?: string; notes?: string; reminder?: boolean;
+  }) => {
+    take(`p|${data.plan.pro.id}`, data.slot);
+    take(`r|${data.roomId}`, data.slot);
+    const done = data.status === "REALIZADO";
+    const inProgress = data.slot.start < now && now < data.slot.end && data.status === "CONFIRMADO";
+    const a = await db.appointment.create({
+      data: {
+        patientId: data.plan.patient.id, professionalId: data.plan.pro.id, roomId: data.roomId, serviceId: data.plan.serviceId,
+        insuranceId: insuranceOf(data.plan.patient), startsAt: data.slot.start, endsAt: data.slot.end,
+        status: data.status, kind: data.kind ?? "REGULAR", priceCents: data.plan.price, notes: data.notes,
+        rescheduledFromId: data.rescheduledFromId, compensatesId: data.compensatesId,
+        arrivedAt: done || inProgress ? new Date(data.slot.start.getTime() - Math.floor(rnd() * 15) * 60_000) : null,
+        startedAt: done || inProgress ? data.slot.start : null,
+        finishedAt: done ? data.slot.end : null,
+        reminderSentAt: data.reminder ? new Date(now.getTime() - Math.floor(rnd() * 120) * 60_000) : null,
+        reminderSentBy: data.reminder ? "Recepção" : null,
+      },
+    });
+    count++;
+    return a;
+  };
+
+  // Primeiro reserva todos os horários fixos, depois cria (remarcações e encaixes usam o que sobrou)
+  const occurrences: { plan: Plan; slot: Slot; room: string; date: string }[] = [];
+  for (const e of preload) take(e.key, e.slot);
+  for (let w = 0; w < 5; w++) {
+    for (const plan of plans) {
+      const date = addDays(firstMonday, plan.wd - 1 + w * 7);
+      const start = spDateTime(date, `${String(plan.hour).padStart(2, "0")}:00`);
+      const slot = { start, end: new Date(start.getTime() + plan.dur * 60_000) };
+      if (!isFree(`p|${plan.pro.id}`, slot)) continue;
+      const room = [plan.pro.home, ...rooms].find((r) => isFree(`r|${r.id}`, slot));
+      if (!room) continue;
+      take(`p|${plan.pro.id}`, slot);
+      take(`r|${room.id}`, slot);
+      occurrences.push({ plan, slot, room: room.id, date });
+    }
+  }
+  busy.forEach((v, k) => { if (k.startsWith("p|") || k.startsWith("r|")) busy.set(k, []); });
+  for (const e of preload) take(e.key, e.slot);
+  for (const o of occurrences) { take(`p|${o.plan.pro.id}`, o.slot); take(`r|${o.room}`, o.slot); }
+  const release = (o: (typeof occurrences)[number]) => {
+    for (const k of [`p|${o.plan.pro.id}`, `r|${o.room}`]) busy.set(k, (busy.get(k) ?? []).filter((s) => s !== o.slot));
+  };
+
+  for (const o of occurrences) {
+    release(o);
+    const r = rnd();
+    const past = o.slot.end < now;
+    if (past) {
+      if (r < 0.1) {
+        const falta = await create({ plan: o.plan, slot: o.slot, roomId: o.room, status: "FALTOU" });
+        if (rnd() < 0.6) {
+          const s = findSlot(o.plan.pro, addDays(o.date, 1), o.plan.dur);
+          if (s) {
+            await create({
+              plan: o.plan, slot: s.slot, roomId: s.room, kind: "ENCAIXE", compensatesId: falta.id,
+              status: s.slot.end < now ? "REALIZADO" : "CONFIRMADO", notes: "Reposição da falta",
+            });
+          }
+        }
+      } else if (r < 0.15) {
+        await create({ plan: o.plan, slot: o.slot, roomId: o.room, status: "CANCELADO", notes: pick(["Paciente viajou", "Feriado escolar", "Profissional em curso"]) });
+      } else if (r < 0.2) {
+        const orig = await create({ plan: o.plan, slot: o.slot, roomId: o.room, status: "REAGENDADO" });
+        const s = findSlot(o.plan.pro, addDays(o.date, 1), o.plan.dur, 4);
+        if (s) await create({ plan: o.plan, slot: s.slot, roomId: s.room, rescheduledFromId: orig.id, status: s.slot.end < now ? "REALIZADO" : "AGENDADO", notes: "Remarcado a pedido do paciente" });
+      } else {
+        await create({ plan: o.plan, slot: o.slot, roomId: o.room, status: "REALIZADO" });
+      }
+    } else if (o.date === reminderDay) {
+      // Próximo dia de atendimento: alguns já receberam lembrete e confirmaram, a maioria está pendente
+      if (r < 0.25) await create({ plan: o.plan, slot: o.slot, roomId: o.room, status: "CONFIRMADO", reminder: true });
+      else if (r < 0.4) await create({ plan: o.plan, slot: o.slot, roomId: o.room, status: "AGENDADO", reminder: true });
+      else await create({ plan: o.plan, slot: o.slot, roomId: o.room, status: "AGENDADO" });
+    } else if (o.date === today) {
+      await create({ plan: o.plan, slot: o.slot, roomId: o.room, status: r < 0.8 ? "CONFIRMADO" : "AGENDADO" });
+    } else {
+      if (r < 0.04) await create({ plan: o.plan, slot: o.slot, roomId: o.room, status: "CANCELADO", notes: "Avisou com antecedência" });
+      else await create({ plan: o.plan, slot: o.slot, roomId: o.room, status: r < 0.3 ? "CONFIRMADO" : "AGENDADO" });
+    }
+  }
+
+  // Avaliações e exames avulsos (audiometria, avaliação), passados e futuros
+  for (const pro of pros) {
+    const extras = pro.services.filter((s) => !/sess/i.test(s.name));
+    for (const svc of extras) {
+      for (let k = 0; k < 4; k++) {
+        const s = findSlot(pro, addDays(firstMonday, Math.floor(rnd() * 33)), svc.durationMin, 3);
+        if (!s) continue;
+        const plan: Plan = { patient: pick(patients), pro, serviceId: svc.id, dur: svc.durationMin, price: svc.priceCents, wd: 0, hour: 0 };
+        await create({ plan, slot: s.slot, roomId: s.room, status: s.slot.end < now ? (rnd() < 0.85 ? "REALIZADO" : "FALTOU") : rnd() < 0.4 ? "CONFIRMADO" : "AGENDADO" });
+      }
+    }
+  }
+
+  // Vínculo paciente ↔ profissional (o profissional só vê os pacientes dele)
+  const pairs = await db.appointment.findMany({ where: { patientId: { in: patients.map((p) => p.id) } }, distinct: ["patientId", "professionalId"], select: { patientId: true, professionalId: true } });
+  await db.careAssignment.createMany({ data: pairs, skipDuplicates: true });
+
+  console.log(`Criados: ${patients.length} pacientes fictícios, ${pros.length} profissionais fictícios e ${count} atendimentos`);
+  console.log(`(de ${addDays(firstMonday, 0)} a ${addDays(firstMonday, 34)}; lembretes para ${reminderDay}).`);
+}
+
+(args.has("--limpar") ? limpar() : criar())
+  .catch((e) => { console.error(e); process.exitCode = 1; })
+  .finally(() => db.$disconnect());

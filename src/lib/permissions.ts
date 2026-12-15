@@ -10,16 +10,17 @@ export type Capability =
   | "setup:write" // salas, serviços, profissionais, convênios
   | "users:manage"
   | "absences:financial" // impacto financeiro das faltas
-  | "audit:read";
+  | "audit:read"
+  | "data:import"; // importar planilhas de pacientes, histórico e agenda
 
 const MATRIX: Record<Role, Capability[]> = {
   PROPRIETARIO: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write",
-    "attendance:update", "setup:write", "users:manage", "absences:financial", "audit:read",
+    "attendance:update", "setup:write", "users:manage", "absences:financial", "audit:read", "data:import",
   ],
   ADMINISTRADOR: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write",
-    "attendance:update", "setup:write", "users:manage", "absences:financial", "audit:read",
+    "attendance:update", "setup:write", "users:manage", "absences:financial", "audit:read", "data:import",
   ],
   SECRETARIA: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write", "attendance:update",

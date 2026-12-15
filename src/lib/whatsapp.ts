@@ -1,0 +1,107 @@
+/**
+ * Mensagens de WhatsApp por link (wa.me): o sistema monta o texto e abre o WhatsApp
+ * do próprio usuário (celular ou WhatsApp Web) com a mensagem pronta. Quem envia é a pessoa;
+ * nada é disparado automaticamente e não é preciso API paga.
+ */
+
+export const DEFAULT_TEMPLATES = [
+  {
+    key: "confirmacao",
+    name: "Confirmação de atendimento",
+    body: "Olá, {primeiro_nome}! Aqui é do {clinica}. Seu atendimento de {servico} com {profissional} está marcado para {dia_semana}, {data}, às {hora}. Pode confirmar sua presença respondendo SIM? Obrigado!",
+  },
+  {
+    key: "lembrete",
+    name: "Lembrete (véspera)",
+    body: "Olá, {primeiro_nome}! Passando para lembrar do seu atendimento de {dia_semana}, {data}, às {hora}, com {profissional} ({servico}). Se precisar remarcar, é só responder esta mensagem. {clinica}",
+  },
+  {
+    key: "encaixe",
+    name: "Oferta de encaixe",
+    body: "Olá, {primeiro_nome}! Aqui é do {clinica}. Abriu um horário {dia_semana}, {data}, às {hora}, com {profissional}. Gostaria de aproveitar? Responda SIM para reservarmos.",
+  },
+  {
+    key: "falta",
+    name: "Depois de uma falta",
+    body: "Olá, {primeiro_nome}! Sentimos sua falta no atendimento de {data} às {hora} com {profissional}. Quer remarcar? Temos horários disponíveis. {clinica}",
+  },
+];
+
+export const PLACEHOLDERS: [string, string][] = [
+  ["{paciente}", "nome completo do paciente"],
+  ["{primeiro_nome}", "primeiro nome do paciente"],
+  ["{responsavel}", "nome do responsável (ou do paciente, se não houver)"],
+  ["{data}", "data do atendimento (dd/mm)"],
+  ["{dia_semana}", "dia da semana (segunda-feira…)"],
+  ["{hora}", "horário"],
+  ["{profissional}", "nome do profissional"],
+  ["{servico}", "serviço"],
+  ["{sala}", "sala"],
+  ["{clinica}", "nome da clínica"],
+];
+
+export type MessageVars = {
+  paciente: string;
+  responsavel?: string | null;
+  data: string; // AAAA-MM-DD
+  hora: string; // HH:MM
+  profissional: string;
+  servico: string;
+  sala: string;
+  clinica: string;
+};
+
+const WEEKDAYS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+
+export function fillTemplate(body: string, v: MessageVars): string {
+  const [y, m, d] = v.data.split("-");
+  const wd = WEEKDAYS[new Date(`${v.data}T12:00:00Z`).getUTCDay()] ?? "";
+  const map: Record<string, string> = {
+    paciente: v.paciente,
+    primeiro_nome: v.paciente.trim().split(/\s+/)[0] ?? "",
+    responsavel: v.responsavel || v.paciente,
+    data: d && m ? `${d}/${m}` : v.data,
+    data_completa: d && m && y ? `${d}/${m}/${y}` : v.data,
+    dia_semana: wd,
+    hora: v.hora,
+    profissional: v.profissional,
+    servico: v.servico,
+    sala: v.sala,
+    clinica: v.clinica,
+  };
+  return body.replace(/\{(\w+)\}/g, (all, k: string) => map[k] ?? all);
+}
+
+/** Link que abre o WhatsApp com a mensagem pronta. Telefone só com dígitos e DDI (5516…). */
+export function waLink(phone: string, text: string): string {
+  return `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
+}
+
+type ContactLite = { kind: string; value: string };
+type GuardianLite = { name: string; phone: string | null; isLegal: boolean };
+
+/** Melhor número para WhatsApp: WhatsApp do paciente, telefone dele, ou do responsável legal. */
+export function pickWhatsApp(contacts: ContactLite[], guardians: GuardianLite[]): { phone: string; to: string | null } | null {
+  const own = contacts.find((c) => c.kind === "WHATSAPP") ?? contacts.find((c) => c.kind === "TELEFONE" && c.value.length >= 12);
+  if (own) return { phone: own.value, to: null };
+  const g = guardians.find((x) => x.isLegal && x.phone) ?? guardians.find((x) => x.phone);
+  return g?.phone ? { phone: g.phone, to: g.name } : null;
+}
+
+/**
+ * Como o botão abre a conversa:
+ * - "app": link wa.me (abre o aplicativo no celular; no computador passa por uma página do WhatsApp).
+ * - "web": no computador abre direto o WhatsApp Web, sempre na mesma aba da recepção.
+ *   No celular continua usando o aplicativo, porque o WhatsApp Web não funciona lá.
+ */
+export type WhatsAppMode = "app" | "web";
+export const WHATSAPP_WEB_TAB = "whatsapp-web";
+
+export function waWebLink(phone: string, text: string): string {
+  return `https://web.whatsapp.com/send?phone=${phone.replace(/\D/g, "")}&text=${encodeURIComponent(text)}`;
+}
+
+export function waHref(mode: WhatsAppMode, phone: string, text: string, mobile: boolean): { href: string; target: string } {
+  if (mode === "web" && !mobile) return { href: waWebLink(phone, text), target: WHATSAPP_WEB_TAB };
+  return { href: waLink(phone, text), target: "_blank" };
+}

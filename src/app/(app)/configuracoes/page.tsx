@@ -1,67 +1,268 @@
+import Link from "next/link";
+import { Fragment } from "react";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { ROLE_LABEL } from "@/lib/permissions";
+import { can, ROLE_LABEL } from "@/lib/permissions";
 import { brl } from "@/lib/format";
-import { addInsurance, addRoom, addService, toggleUser } from "../actions/setup";
-import { NewUserForm } from "./new-user-form";
+import { PLACEHOLDERS } from "@/lib/whatsapp";
+import {
+  resetUserPassword, resetUserTwoFactor, saveInsurance, saveProfessional, saveRoom, saveService, saveSpecialty, saveUser,
+  toggleInsurance, toggleProfessional, toggleRoom, toggleService, toggleSpecialty, toggleUser, saveTemplate, toggleTemplate,
+} from "../actions/setup";
+import { CrudTable, type FieldDef } from "./crud-table";
+import { WhatsAppModeForm } from "./whatsapp-mode-form";
+import { getWhatsAppMode } from "@/lib/settings";
 
-export default async function Configuracoes() {
-  await requireUser("setup:write");
-  const [users, rooms, services, specialties, providers] = await Promise.all([
-    db.user.findMany({ include: { professional: { include: { specialty: true } } }, orderBy: { name: "asc" } }),
-    db.room.findMany({ orderBy: { name: "asc" } }),
-    db.service.findMany({ include: { specialty: true }, orderBy: { name: "asc" } }),
-    db.specialty.findMany({ orderBy: { name: "asc" } }),
-    db.insuranceProvider.findMany({ orderBy: { name: "asc" } }),
-  ]);
+const TABS = [
+  ["usuarios", "Usuários e acessos"],
+  ["profissionais", "Profissionais"],
+  ["salas", "Salas"],
+  ["servicos", "Serviços e preços"],
+  ["convenios", "Convênios"],
+  ["especialidades", "Especialidades"],
+  ["mensagens", "Mensagens WhatsApp"],
+] as const;
+type Tab = (typeof TABS)[number][0];
+
+const Dot = ({ color }: { color: string }) => <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: color }} />;
+
+export default async function Configuracoes({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
+  const user = await requireUser("setup:write");
+  const { aba } = await searchParams;
+  const tabs = TABS.filter(([t]) => t !== "usuarios" || can(user.role, "users:manage"));
+  const tab: Tab = (tabs.find(([t]) => t === aba)?.[0] ?? tabs[0][0]) as Tab;
+  const specialties = await db.specialty.findMany({ orderBy: { name: "asc" } });
+  const specOptions = specialties.filter((s) => s.active).map((s) => ({ value: s.id, label: s.name }));
+
   return (
     <div className="space-y-4">
-      <h1 className="h1">Configurações</h1>
-      <div className="card">
-        <h2 className="h2">Usuários e profissionais</h2>
-        <table className="table mb-4">
-          <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Profissional</th><th>Situação</th><th></th></tr></thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.id}>
-                <td>{u.name}</td><td>{u.email}</td><td>{ROLE_LABEL[u.role]}</td>
-                <td>{u.professional ? `${u.professional.council} ${u.professional.councilNumber} · ${u.professional.specialty.name}` : "—"}</td>
-                <td>{u.active ? "Ativo" : "Inativo"}</td>
-                <td><form action={toggleUser}><input type="hidden" name="id" value={u.id} /><button className="btn-ghost">{u.active ? "Desativar" : "Ativar"}</button></form></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <NewUserForm specialties={specialties.map((s) => ({ id: s.id, name: s.name }))} />
-      </div>
+      <h1 className="h1 mb-2">Configurações</h1>
+      <nav className="flex flex-wrap gap-1 border-b border-gray-200">
+        {tabs.map(([t, label]) => (
+          <Link
+            key={t}
+            href={`/configuracoes?aba=${t}`}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm ${t === tab ? "font-medium" : "border-transparent text-gray-600 hover:text-gray-900"}`}
+            style={t === tab ? { borderColor: "var(--cor-primaria)", color: "var(--cor-primaria)" } : undefined}
+          >
+            {label}
+          </Link>
+        ))}
+        {can(user.role, "data:import") && (
+          <Link href="/importar" className="-mb-px ml-auto border-b-2 border-transparent px-3 py-2 text-sm text-gray-600 hover:text-gray-900">⬆ Importar dados (Excel)</Link>
+        )}
+      </nav>
+      {tab === "usuarios" && <Users currentId={user.id} isOwner={user.role === "PROPRIETARIO"} specOptions={specOptions} />}
+      {tab === "profissionais" && <Professionals specOptions={specOptions} />}
+      {tab === "salas" && <Rooms />}
+      {tab === "servicos" && <Services specOptions={specOptions} />}
+      {tab === "convenios" && <Insurances />}
+      {tab === "especialidades" && <Specialties />}
+      {tab === "mensagens" && <Templates />}
+    </div>
+  );
+}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="card">
-          <h2 className="h2">Salas</h2>
-          <ul className="mb-3 text-sm">{rooms.map((r) => <li key={r.id}>{r.name}{r.description && <span className="text-gray-500"> · {r.description}</span>}</li>)}</ul>
-          <form action={addRoom} className="flex gap-2"><input className="input" name="name" placeholder="Nova sala" /><button className="btn">Adicionar</button></form>
-        </div>
-        <div className="card">
-          <h2 className="h2">Convênios</h2>
-          <ul className="mb-3 text-sm">{providers.map((p) => <li key={p.id}>{p.name}{p.ansCode && <span className="text-gray-500"> · ANS {p.ansCode}</span>}</li>)}</ul>
-          <form action={addInsurance} className="flex gap-2"><input className="input" name="name" placeholder="Operadora" /><input className="input w-32" name="ansCode" placeholder="Registro ANS" /><button className="btn">Adicionar</button></form>
-        </div>
-      </div>
+/** Dá chave a cada célula (listas de elementos precisam de key no React). */
+const k = (nodes: React.ReactNode[]) => nodes.map((n, i) => <Fragment key={i}>{n}</Fragment>);
 
-      <div className="card">
-        <h2 className="h2">Serviços</h2>
-        <table className="table mb-3">
-          <thead><tr><th>Serviço</th><th>Especialidade</th><th>Duração</th><th>Preço</th><th>TUSS</th></tr></thead>
-          <tbody>{services.map((s) => <tr key={s.id}><td>{s.name}</td><td>{s.specialty.name}</td><td>{s.durationMin} min</td><td>{brl(s.priceCents)}</td><td>{s.tussCode ?? "—"}</td></tr>)}</tbody>
-        </table>
-        <form action={addService} className="grid gap-2 md:grid-cols-6">
-          <input className="input md:col-span-2" name="name" placeholder="Nome do serviço" required />
-          <select className="input" name="specialtyId" required>{specialties.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-          <input className="input" name="durationMin" type="number" placeholder="Minutos" required />
-          <input className="input" name="price" type="number" step="0.01" placeholder="Preço R$" required />
-          <button className="btn justify-center">Adicionar</button>
-        </form>
-      </div>
+type SpecOpts = { value: string; label: string }[];
+
+async function Users({ currentId, isOwner, specOptions }: { currentId: string; isOwner: boolean; specOptions: SpecOpts }) {
+  const users = await db.user.findMany({ include: { professional: { include: { specialty: true } } }, orderBy: { name: "asc" } });
+  const roles = Object.entries(ROLE_LABEL).filter(([r]) => isOwner || r !== "PROPRIETARIO").map(([value, label]) => ({ value, label }));
+  const pro = { field: "role", values: ["PSICOLOGO", "FONOAUDIOLOGO"] };
+  const fields: FieldDef[] = [
+    { name: "name", label: "Nome completo", required: true, wide: true },
+    { name: "email", label: "E-mail (login)", type: "email", required: true, wide: true },
+    { name: "role", label: "Perfil de acesso", type: "select", options: roles, required: true, help: "Define o que a pessoa pode ver e fazer." },
+    { name: "specialtyId", label: "Especialidade", type: "select", options: specOptions, required: true, showIf: pro },
+    { name: "councilNumber", label: "Nº do conselho (CRP/CRFa)", required: true, showIf: pro },
+    { name: "color", label: "Cor na agenda", type: "color", showIf: pro },
+  ];
+  return (
+    <CrudTable
+      title="Usuários e acessos"
+      description="Quem entra no sistema e com qual perfil. Psicólogos e fonoaudiólogos aparecem na agenda. Ninguém é apagado: desative o acesso de quem saiu."
+      noun="usuário"
+      createLabel="+ Novo usuário"
+      columns={["Nome", "E-mail", "Perfil", "Profissional"]}
+      fields={fields}
+      save={saveUser}
+      toggle={toggleUser}
+      extra={[
+        { label: "Nova senha", confirm: "Gerar uma nova senha provisória para esta pessoa? A senha atual deixa de funcionar.", action: resetUserPassword },
+        { label: "Desligar 2FA", confirm: "Desligar a verificação em duas etapas desta pessoa (por exemplo, se ela perdeu o celular)? Ela poderá ativar de novo em Minha conta.", action: resetUserTwoFactor },
+      ]}
+      rows={users.map((u) => ({
+        id: u.id,
+        active: u.active,
+        locked: u.role === "PROPRIETARIO" && !isOwner ? "Só o proprietário altera outro proprietário" : undefined,
+        cells: k([
+          <>{u.name}{u.id === currentId && <span className="ml-1 text-xs text-gray-400">(você)</span>}{u.mustChangePassword && <span className="ml-1 rounded bg-amber-50 px-1 text-[10px] text-amber-700">senha provisória</span>}{u.totpEnabledAt && <span className="ml-1 rounded bg-lime-50 px-1 text-[10px] text-lime-800" title="Verificação em duas etapas ativa">2FA</span>}</>,
+          u.email,
+          ROLE_LABEL[u.role],
+          u.professional ? <><Dot color={u.professional.color} />{u.professional.council} {u.professional.councilNumber} · {u.professional.specialty.name}</> : "—",
+        ]),
+        values: {
+          name: u.name, email: u.email, role: u.role,
+          specialtyId: u.professional?.specialtyId ?? specOptions[0]?.value ?? "",
+          councilNumber: u.professional?.councilNumber ?? "", color: u.professional?.color ?? "#2EAAF5",
+        },
+      }))}
+    />
+  );
+}
+
+async function Professionals({ specOptions }: { specOptions: SpecOpts }) {
+  const pros = await db.professional.findMany({ include: { specialty: true, user: true }, orderBy: { name: "asc" } });
+  return (
+    <CrudTable
+      title="Profissionais"
+      description="Profissionais que aparecem como colunas na agenda. Para dar acesso ao sistema, crie também um usuário na aba Usuários."
+      noun="profissional"
+      createLabel="+ Novo profissional"
+      columns={["Nome", "Conselho", "Especialidade", "Acesso ao sistema"]}
+      fields={[
+        { name: "name", label: "Nome", required: true, wide: true },
+        { name: "council", label: "Conselho", type: "select", required: true, options: [{ value: "CRFA", label: "CRFa (Fonoaudiologia)" }, { value: "CRP", label: "CRP (Psicologia)" }] },
+        { name: "councilNumber", label: "Número do conselho", required: true },
+        { name: "specialtyId", label: "Especialidade", type: "select", options: specOptions, required: true },
+        { name: "color", label: "Cor na agenda", type: "color" },
+      ]}
+      save={saveProfessional}
+      toggle={toggleProfessional}
+      rows={pros.map((p) => ({
+        id: p.id,
+        active: p.active,
+        cells: k([<><Dot color={p.color} />{p.name}</>, `${p.council === "CRFA" ? "CRFa" : "CRP"} ${p.councilNumber}`, p.specialty.name, p.user ? p.user.email : "—"]),
+        values: { name: p.name, council: p.council, councilNumber: p.councilNumber, specialtyId: p.specialtyId, color: p.color },
+      }))}
+    />
+  );
+}
+
+async function Rooms() {
+  const rooms = await db.room.findMany({ orderBy: { name: "asc" } });
+  return (
+    <CrudTable
+      title="Salas"
+      description="Salas e cabines. Não é possível desativar uma sala com atendimentos futuros."
+      noun="sala"
+      createLabel="+ Nova sala"
+      columns={["Sala", "Descrição"]}
+      fields={[
+        { name: "name", label: "Nome", required: true, wide: true },
+        { name: "description", label: "Descrição (equipamentos, uso)", type: "textarea" },
+      ]}
+      save={saveRoom}
+      toggle={toggleRoom}
+      rows={rooms.map((r) => ({ id: r.id, active: r.active, cells: k([r.name, r.description ?? "—"]), values: { name: r.name, description: r.description ?? "" } }))}
+    />
+  );
+}
+
+async function Services({ specOptions }: { specOptions: SpecOpts }) {
+  const services = await db.service.findMany({ include: { specialty: true }, orderBy: [{ specialty: { name: "asc" } }, { name: "asc" }] });
+  return (
+    <CrudTable
+      title="Serviços e preços"
+      description="Duração e preço usados ao agendar. Mudar o preço não altera atendimentos já marcados."
+      noun="serviço"
+      createLabel="+ Novo serviço"
+      columns={["Serviço", "Especialidade", "Duração", "Preço", "TUSS"]}
+      fields={[
+        { name: "name", label: "Nome do serviço", required: true, wide: true },
+        { name: "specialtyId", label: "Especialidade", type: "select", options: specOptions, required: true },
+        { name: "durationMin", label: "Duração (minutos)", type: "number", required: true },
+        { name: "price", label: "Preço (R$)", type: "money", required: true },
+        { name: "tussCode", label: "Código TUSS", help: "Opcional; usado no faturamento de convênios." },
+      ]}
+      save={saveService}
+      toggle={toggleService}
+      rows={services.map((s) => ({
+        id: s.id,
+        active: s.active,
+        cells: k([s.name, <><Dot color={s.specialty.color} />{s.specialty.name}</>, `${s.durationMin} min`, brl(s.priceCents), s.tussCode ?? "—"]),
+        values: {
+          name: s.name, specialtyId: s.specialtyId, durationMin: String(s.durationMin),
+          price: (s.priceCents / 100).toFixed(2).replace(".", ","), tussCode: s.tussCode ?? "",
+        },
+      }))}
+    />
+  );
+}
+
+async function Insurances() {
+  const providers = await db.insuranceProvider.findMany({ include: { _count: { select: { patients: true } } }, orderBy: { name: "asc" } });
+  return (
+    <CrudTable
+      title="Convênios"
+      description="Operadoras aceitas pela clínica."
+      noun="convênio"
+      createLabel="+ Novo convênio"
+      columns={["Operadora", "Registro ANS", "Pacientes"]}
+      fields={[
+        { name: "name", label: "Nome da operadora", required: true, wide: true },
+        { name: "ansCode", label: "Registro ANS" },
+      ]}
+      save={saveInsurance}
+      toggle={toggleInsurance}
+      rows={providers.map((p) => ({ id: p.id, active: p.active, cells: k([p.name, p.ansCode ?? "—", p._count.patients]), values: { name: p.name, ansCode: p.ansCode ?? "" } }))}
+    />
+  );
+}
+
+async function Specialties() {
+  const specs = await db.specialty.findMany({ include: { _count: { select: { professionals: true, services: true } } }, orderBy: { name: "asc" } });
+  return (
+    <CrudTable
+      title="Especialidades"
+      description="Áreas de atendimento. A cor é usada na agenda quando ela está colorida por especialidade."
+      noun="especialidade"
+      createLabel="+ Nova especialidade"
+      columns={["Especialidade", "Profissionais", "Serviços"]}
+      fields={[
+        { name: "name", label: "Nome", required: true, wide: true },
+        { name: "color", label: "Cor na agenda", type: "color" },
+      ]}
+      save={saveSpecialty}
+      toggle={toggleSpecialty}
+      rows={specs.map((s) => ({
+        id: s.id, active: s.active,
+        cells: k([<><Dot color={s.color} />{s.name}</>, s._count.professionals, s._count.services]),
+        values: { name: s.name, color: s.color },
+      }))}
+    />
+  );
+}
+
+async function Templates() {
+  const [templates, mode] = await Promise.all([db.messageTemplate.findMany({ orderBy: { name: "asc" } }), getWhatsAppMode()]);
+  return (
+    <div className="space-y-4">
+    <WhatsAppModeForm mode={mode} />
+    <CrudTable
+      title="Mensagens de WhatsApp"
+      description="Textos prontos usados no botão WhatsApp da agenda e da ficha. O sistema abre o WhatsApp de quem clicou com a mensagem preenchida; a pessoa confere e envia. Nada é enviado automaticamente."
+      noun="modelo"
+      createLabel="+ Novo modelo"
+      columns={["Modelo", "Texto"]}
+      fields={[
+        { name: "name", label: "Nome do modelo", required: true, wide: true },
+        {
+          name: "body", label: "Mensagem", type: "textarea", required: true,
+          help: `Campos que o sistema preenche: ${PLACEHOLDERS.map(([k, d]) => `${k} (${d})`).join(", ")}.`,
+        },
+      ]}
+      save={saveTemplate}
+      toggle={toggleTemplate}
+      rows={templates.map((t) => ({
+        id: t.id, active: t.active,
+        cells: k([t.name, <span key="b" className="line-clamp-2 text-xs text-gray-600">{t.body}</span>]),
+        values: { name: t.name, body: t.body },
+      }))}
+    />
     </div>
   );
 }

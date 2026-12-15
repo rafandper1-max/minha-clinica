@@ -4,7 +4,7 @@ import { PatientForm } from "./form";
 
 export default async function NovoPaciente() {
   await requireUser("patients:write");
-  const providers = await db.insuranceProvider.findMany({ orderBy: { name: "asc" } });
+  const providers = await db.insuranceProvider.findMany({ where: { active: true }, orderBy: { name: "asc" } });
   return (
     <div className="max-w-3xl">
       <h1 className="h1">Novo paciente</h1>
