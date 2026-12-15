@@ -45,3 +45,16 @@ Por hora, conta a **duração agendada** do atendimento (ex.: sessão de 45 min 
 - **Fluxo de caixa**: por mês, entradas e saídas realizadas e previstas, saldo do mês e acumulado. Com *incluir previsões da agenda*: receita estimada de atendimentos particulares avulsos agendados e custo previsto dos profissionais (apurado não fechado + agenda futura).
 
 Quem vê: Proprietário, Administrador, Financeiro e Auditoria (só leitura). Secretária abre pacotes, mas não vê o financeiro. Tudo fica na Auditoria.
+
+## Receita Saúde e notas fiscais
+
+Em **Financeiro → Receita Saúde e notas** fica, mês a mês e por profissional, tudo o que os pacientes pagaram: data, nº do recibo, quem pagou e o CPF, paciente e CPF, valor e forma. O botão **Baixar planilha (Excel)** gera o arquivo para o contador.
+
+- Profissional que atende como autônomo (pessoa física): lança cada pagamento no app **Receita Saúde** da Receita Federal (obrigatório desde 2025).
+- Clínica que recebe como empresa (CNPJ): o contador emite a nota fiscal de serviço (NFS-e) a partir da planilha.
+
+Recebimentos sem CPF de quem pagou aparecem em destaque: complete o cadastro do paciente ou do responsável.
+
+## Painel do dono
+
+**Painel** (Proprietário, Administrador, Financeiro e Auditoria) mostra o mês: recebido e a receber, pago e a pagar, resultado do caixa, taxa de faltas e o valor das faltas sem compensação. Mostra também a ocupação das salas na semana, as horas de cada profissional, um mapa de horários ociosos e uma lista do que precisa de decisão (pagamentos esperando aprovação, atendimentos sem recebimento, contas vencidas, pacotes para renovar, pedidos de remarcação). O botão **Mandar resumo no WhatsApp** abre o WhatsApp com o resumo pronto para enviar a quem você escolher.

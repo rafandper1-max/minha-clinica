@@ -182,3 +182,13 @@ export async function markReminder(id: string, sent: boolean): Promise<{ sentAt:
   revalidatePath("/");
   return { sentAt: data.reminderSentAt?.toISOString() ?? null, sentBy: data.reminderSentBy };
 }
+
+/** A recepção tratou o pedido de remarcação feito pelo link (já ligou ou remarcou). */
+export async function markReplyHandled(form: FormData) {
+  const user = await requireUser("schedule:write");
+  const id = String(form.get("id"));
+  await db.appointment.update({ where: { id }, data: { replyHandledAt: new Date() } });
+  await audit(user.id, "pedido_remarcacao_tratado", "Appointment", id);
+  revalidatePath("/");
+  revalidatePath("/painel");
+}

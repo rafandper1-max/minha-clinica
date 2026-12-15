@@ -15,27 +15,29 @@ export type Capability =
   | "packages:write" // abrir e cancelar pacotes/autorizações de sessões do paciente
   | "finance:read" // fluxo de caixa, lançamentos, pagamentos de profissionais
   | "finance:write" // lançar, gerar fechamentos e registrar pagamentos
-  | "payouts:approve"; // aprovar pagamento de profissional (só o proprietário)
+  | "payouts:approve" // aprovar pagamento de profissional (só o proprietário)
+  | "cashier:receive" // caixa da recepção: receber no check-out, emitir recibo, fechar o caixa do dia
+  | "dashboard:read"; // painel do dono: faturamento, ocupação, pendências
 
 const MATRIX: Record<Role, Capability[]> = {
   PROPRIETARIO: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write",
     "attendance:update", "setup:write", "users:manage", "absences:financial", "audit:read", "data:import",
-    "packages:write", "finance:read", "finance:write", "payouts:approve",
+    "packages:write", "finance:read", "finance:write", "payouts:approve", "cashier:receive", "dashboard:read",
   ],
   ADMINISTRADOR: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write",
     "attendance:update", "setup:write", "users:manage", "absences:financial", "audit:read", "data:import",
-    "packages:write", "finance:read", "finance:write",
+    "packages:write", "finance:read", "finance:write", "cashier:receive", "dashboard:read",
   ],
   SECRETARIA: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write", "attendance:update",
-    "packages:write",
+    "packages:write", "cashier:receive",
   ],
   PSICOLOGO: ["patients:read", "schedule:read", "attendance:update"],
   FONOAUDIOLOGO: ["patients:read", "schedule:read", "attendance:update"],
-  FINANCEIRO: ["patients:read", "patients:read-all", "schedule:read", "absences:financial", "packages:write", "finance:read", "finance:write"],
-  AUDITORIA: ["patients:read", "patients:read-all", "schedule:read", "absences:financial", "audit:read", "finance:read"],
+  FINANCEIRO: ["patients:read", "patients:read-all", "schedule:read", "absences:financial", "packages:write", "finance:read", "finance:write", "cashier:receive", "dashboard:read"],
+  AUDITORIA: ["patients:read", "patients:read-all", "schedule:read", "absences:financial", "audit:read", "finance:read", "dashboard:read"],
 };
 
 export function can(role: Role, capability: Capability): boolean {

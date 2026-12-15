@@ -10,11 +10,13 @@ import { MONTHS } from "@/lib/calendar";
 import {
   ClosePeriodButton, EntryActions, NewEntryButton, PayoutActions, RemoveWorkLog, WorkLogForm,
 } from "./forms";
+import { ReceitaSaudeTab } from "./receita-saude-tab";
 
 const TABS = [
   ["fluxo", "Fluxo de caixa"],
   ["lancamentos", "Contas a pagar e receber"],
   ["profissionais", "Pagamento de profissionais"],
+  ["receita-saude", "Receita Saúde e notas"],
 ] as const;
 
 type Search = { aba?: string; mes?: string; meses?: string; agenda?: string; tipo?: string; situacao?: string };
@@ -45,6 +47,7 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
       </nav>
       {tab === "fluxo" && <Flow sp={sp} today={today} />}
       {tab === "lancamentos" && <Entries sp={sp} today={today} canWrite={canWrite} />}
+      {tab === "receita-saude" && <ReceitaSaudeTab mes={sp.mes} today={today} />}
       {tab === "profissionais" && <Professionals today={today} canWrite={canWrite} canApprove={can(user.role, "payouts:approve")} />}
     </div>
   );

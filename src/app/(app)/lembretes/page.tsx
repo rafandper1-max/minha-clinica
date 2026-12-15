@@ -71,6 +71,7 @@ export default async function Lembretes({ searchParams }: { searchParams: Promis
           <button className="btn-ghost">Ver</button>
           <Link className="btn-ghost" href={`/lembretes?data=${addDays(date, 1)}`} aria-label="Próximo dia">›</Link>
           {date !== tomorrow && <Link className="btn-ghost" href="/lembretes">Amanhã</Link>}
+          <Link className="btn-ghost" href="/renovacoes">Renovações de pacotes</Link>
         </form>
       </div>
       <ReminderList
