@@ -1,0 +1,47 @@
+# Pacotes, agendamento recorrente e financeiro
+
+## Produtos e serviços
+
+**Configurações → Produtos e serviços.** Cada item tem tipo (consulta, avaliação, sessão, exame, produto ou outro), especialidade, duração e preço. Produtos não aparecem na agenda. Mudar o preço vale para os próximos agendamentos.
+
+## Pacotes de sessões e autorizações de convênio
+
+1. **Configurações → Pacotes**: cadastre os pacotes que a clínica vende (ex.: "Fonoterapia: 10 sessões", R$ 1.500,00, validade de 90 dias).
+2. Na **ficha do paciente → Pacotes e autorizações → Abrir pacote / autorização**:
+   - **Particular**: escolha o pacote do catálogo (ou personalize), número de parcelas e 1º vencimento. As parcelas entram em *Contas a receber*.
+   - **Convênio**: informe o convênio, nº da guia/senha e quantas sessões foram autorizadas.
+   - **Cortesia**: sessões sem custo.
+3. A ficha mostra **liberadas, usadas, agendadas e saldo livre**. Regras do saldo:
+   - realizada consome uma sessão; agendada/confirmada reserva uma;
+   - falta consome (se marcado "falta não reposta consome sessão"), a não ser que seja reposta por encaixe;
+   - cancelada e reagendada devolvem a sessão.
+4. **Ajustar** aumenta as sessões (ex.: o convênio autorizou mais) ou muda a validade. **Cancelar** só é possível sem sessões agendadas; parcelas ainda não recebidas são canceladas.
+
+O sistema **não deixa agendar** além do saldo, com serviço diferente do pacote ou depois da validade.
+
+## Agendamento recorrente
+
+No **Novo agendamento**, escolha o pacote do paciente (opcional) e, em *Agendamento recorrente*: repetir toda semana, a cada 2 ou 4 semanas, os dias da semana (ex.: segunda e quarta), o número de sessões e/ou a data limite. A lista de datas aparece antes de confirmar.
+
+Se algum horário estiver ocupado: *não agendar nada e me avisar* (padrão) ou *pular as datas ocupadas* (as puladas aparecem na mensagem). Para encerrar uma série, abra uma sessão e use **Cancelar esta e as próximas da série**.
+
+## Pagamento de profissionais
+
+1. **Configurações → Profissionais → Editar → Como é pago**: por hora (valor da hora), por atendimento, % do valor do atendimento ou sem repasse. Defina também se falta do paciente é paga e a chave PIX.
+2. Na agenda, marque os atendimentos como **realizados** (botões de jornada). Só realizados (e faltas, se for o caso) entram.
+3. **Financeiro → Pagamento de profissionais**:
+   - *Apurado e ainda não fechado*: horas, atendimentos e valor de cada profissional. É a **provisão** que já aparece no fluxo de caixa.
+   - *Horas fora da agenda*: reuniões, supervisão, plantão (só para quem recebe por hora).
+   - **Fechar período**: congela o valor, permite ajuste (+ bônus, − adiantamento) e lança a **saída prevista** em Contas a pagar.
+   - **Aprovar**: só o **proprietário**. Sem aprovação, ninguém consegue registrar o pagamento.
+   - **Registrar pagamento**: depois de aprovado, o financeiro informa a data e a forma; a saída vira realizada.
+   - O nome do profissional abre o **demonstrativo** (atendimentos, horas, aprovação, pagamento), que pode ser impresso ou salvo em PDF.
+
+Por hora, conta a **duração agendada** do atendimento (ex.: sessão de 45 min = 0,75 h).
+
+## Contas a pagar e a receber e fluxo de caixa
+
+- **Contas a pagar e receber**: lançamentos por mês, com filtro; *Novo lançamento* aceita repetição mensal (aluguel, internet). *Receber/Pagar* registra a data e a forma.
+- **Fluxo de caixa**: por mês, entradas e saídas realizadas e previstas, saldo do mês e acumulado. Com *incluir previsões da agenda*: receita estimada de atendimentos particulares avulsos agendados e custo previsto dos profissionais (apurado não fechado + agenda futura).
+
+Quem vê: Proprietário, Administrador, Financeiro e Auditoria (só leitura). Secretária abre pacotes, mas não vê o financeiro. Tudo fica na Auditoria.

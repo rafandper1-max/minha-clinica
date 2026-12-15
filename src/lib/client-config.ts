@@ -25,9 +25,11 @@ export const ClientConfigSchema = z.object({
     z.object({
       nome: z.string(),
       especialidade: z.string(),
-      duracaoMin: z.number().int().positive(),
+      duracaoMin: z.number().int().nonnegative(),
       precoReais: z.number().nonnegative(),
       codigoTuss: z.string().optional(),
+      // consulta, avaliacao, sessao, exame, produto ou outro (se faltar, deduz pelo nome)
+      tipo: z.enum(["consulta", "avaliacao", "sessao", "exame", "produto", "outro"]).optional(),
     }),
   ),
   convenios: z.array(z.object({ nome: z.string(), registroAns: z.string().optional() })).default([]),

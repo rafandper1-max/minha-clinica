@@ -18,7 +18,18 @@ Pacientes, responsáveis, convênio e carteirinha · agenda por sala e profissio
 - [x] Botão de WhatsApp por link (wa.me) com modelos editáveis; o envio automático pela API oficial continua na fase 2
 - [x] Modo WhatsApp Web (aba fixa na recepção) e tela "Lembretes de amanhã" (um por vez, marca enviado e confirmado)
 
+### Pacotes, recorrência e pagamento de profissionais (v0.3) — entregue
+
+- [x] Cadastro de produtos e serviços com tipo (consulta, avaliação, sessão, exame, produto)
+- [x] Catálogo de pacotes de sessões; pacote/autorização por paciente com saldo (liberadas, usadas, agendadas, livres) e validade
+- [x] Agendamento recorrente (semanal, quinzenal, mensal; vários dias da semana; pular datas ocupadas; cancelar a série)
+- [x] Remuneração do profissional (por hora, por atendimento, %), horas fora da agenda, fechamento com aprovação do proprietário
+- [x] Contas a pagar e a receber e fluxo de caixa com provisões da agenda
+
 Pendências:
+- [ ] Recebimento de atendimentos avulsos no check-out (hoje entram no fluxo só como estimativa da agenda)
+- [ ] Tela "Meus atendimentos e repasses" para o próprio profissional consultar suas horas
+- [ ] Faturamento das guias de convênio a partir das autorizações
 - [ ] Tornar o 2FA obrigatório por perfil (ex.: Proprietário, Administrador, Financeiro) via cliente.json
 - [ ] Redefinição de senha por e-mail
 - [ ] Horários de atendimento por profissional (disponibilidade e bloqueios na agenda)

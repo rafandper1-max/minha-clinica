@@ -12,6 +12,11 @@ Primeiro cliente: Instituto de Fonoaudiologia Inayara de Carvalho Curti (Ribeir�
 - **Celular**: app instalável (PWA) e link da agenda para Google Agenda/iPhone
 - **Verificação em duas etapas** (app autenticador) com códigos de recuperação
 - **WhatsApp sem API**: botão na agenda e na ficha abre o WhatsApp de quem clicou com a mensagem pronta (confirmação, lembrete, encaixe, falta); modelos editáveis em Configurações; pode abrir no aplicativo ou direto no WhatsApp Web da recepção (aba fixa)
+- **Produtos e serviços**: cadastro de consultas, avaliações, sessões, exames e produtos, com tipo, duração, preço e TUSS
+- **Pacotes de sessões e autorizações de convênio**: sessões liberadas, usadas, agendadas e saldo na ficha do paciente; o sistema não deixa agendar além do saldo nem depois da validade; pacote particular gera as parcelas a receber
+- **Agendamento recorrente**: toda semana, a cada 2 ou 4 semanas, em um ou mais dias da semana, por quantidade ou até uma data; pula datas ocupadas se você quiser; cancela a série de uma vez
+- **Financeiro**: contas a pagar e a receber, fluxo de caixa mensal com saldo acumulado e previsões da agenda
+- **Pagamento de profissionais** por hora, por atendimento ou por percentual: apuração automática pelos atendimentos realizados (mais horas fora da agenda), fechamento do período com demonstrativo, provisão no fluxo de caixa e **aprovação obrigatória do proprietário** antes do pagamento ([docs/FINANCEIRO.md](docs/FINANCEIRO.md))
 - **Lembretes de amanhã**: lista os pacientes do próximo dia de atendimento e abre um por vez com a mensagem pronta, marcando quem já recebeu e quem confirmou
 
 - Login com 7 perfis (Proprietário, Administrador, Secretária, Psicólogo, Fonoaudiólogo, Financeiro, Auditoria)

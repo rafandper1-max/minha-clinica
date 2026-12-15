@@ -9,9 +9,10 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type ServiceKind } from "@prisma/client";
 import { ClientConfigSchema } from "../src/lib/client-config";
 import { DEFAULT_TEMPLATES } from "../src/lib/whatsapp";
+import { guessKind } from "../src/lib/catalog";
 
 const db = new PrismaClient();
 
@@ -44,6 +45,7 @@ async function main() {
         data: {
           name: sv.nome, specialtyId, durationMin: sv.duracaoMin,
           priceCents: Math.round(sv.precoReais * 100), tussCode: sv.codigoTuss ?? null,
+          kind: sv.tipo ? (sv.tipo.toUpperCase() as ServiceKind) : guessKind(sv.nome),
         },
       });
     }
