@@ -40,6 +40,12 @@ enum AppointmentStatus {
   REAGENDADO
 }
 
+// Resposta do paciente pelo link de confirmação enviado no WhatsApp
+enum PatientReply {
+  CONFIRMOU
+  REMARCAR
+}
+
 enum AppointmentKind {
   REGULAR
   ENCAIXE
@@ -211,6 +217,9 @@ model SessionPackage {
   noShowConsumes Boolean            @default(true)
   status         PackageStatus      @default(ATIVO)
   notes          String?
+  // Fila de renovação: quando a recepção avisou o paciente que o pacote está acabando
+  renewalNotifiedAt DateTime?
+  renewalNotifiedBy String?
   createdById    String?
   createdAt      DateTime           @default(now())
   appointments   Appointment[]
@@ -281,11 +290,30 @@ model CashEntry {
   packageId      String?
   payout         ProfessionalPayout? @relation(fields: [payoutId], references: [id])
   payoutId       String?             @unique
+  // Check-out: atendimento recebido, quem pagou (para o recibo e o Receita Saúde) e nº do recibo
+  appointment    Appointment?        @relation(fields: [appointmentId], references: [id])
+  appointmentId  String?
+  payerName      String?
+  payerCpf       String?
+  receiptNo      Int                 @unique @default(autoincrement())
   createdById    String?
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
 
   @@index([dueDate])
+  @@index([appointmentId])
+}
+
+// Fechamento do caixa da recepção (conferência do dia; não movimenta dinheiro)
+model CashClosing {
+  id           String   @id @default(cuid())
+  date         DateTime @unique @db.Date
+  // Totais do sistema por forma de pagamento, em centavos
+  totals       Json
+  countedCents Int? // dinheiro contado na gaveta
+  notes        String?
+  closedById   String
+  closedAt     DateTime @default(now())
 }
 
 model InsuranceProvider {
@@ -397,6 +425,11 @@ model Appointment {
   // Lembrete da véspera enviado por WhatsApp (marcado na tela "Lembretes de amanhã")
   reminderSentAt    DateTime?
   reminderSentBy    String?
+  // Resposta do paciente pelo link de confirmação (página pública /c/<código>)
+  patientReply      PatientReply?
+  patientReplyAt    DateTime?
+  // Pedido de remarcação já tratado pela recepção (some do aviso)
+  replyHandledAt    DateTime?
   // Reagendamento: aponta para o atendimento original
   rescheduledFrom   Appointment?        @relation("Reschedule", fields: [rescheduledFromId], references: [id])
   rescheduledFromId String?             @unique
@@ -413,6 +446,8 @@ model Appointment {
   // Fechamento de pagamento do profissional que já incluiu este atendimento
   payout            ProfessionalPayout? @relation(fields: [payoutId], references: [id])
   payoutId          String?
+  // Recebimentos registrados no check-out
+  cashEntries       CashEntry[]
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
 

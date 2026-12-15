@@ -29,6 +29,8 @@ export type CalEvent = {
   phoneTo: string | null; // nome do responsável, quando o número é dele
   seriesId: string | null; // agendamento recorrente
   packageLabel: string | null; // "Pacote 10 sessões · 3 de 10 usadas"
+  confirmLink: string; // link público para o paciente confirmar ou pedir remarcação
+  patientReply: "CONFIRMOU" | "REMARCAR" | null;
 };
 
 export type PackageOpt = {

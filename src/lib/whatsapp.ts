@@ -8,12 +8,12 @@ export const DEFAULT_TEMPLATES = [
   {
     key: "confirmacao",
     name: "Confirmação de atendimento",
-    body: "Olá, {primeiro_nome}! Aqui é do {clinica}. Seu atendimento de {servico} com {profissional} está marcado para {dia_semana}, {data}, às {hora}. Pode confirmar sua presença respondendo SIM? Obrigado!",
+    body: "Olá, {primeiro_nome}! Aqui é do {clinica}. Seu atendimento de {servico} com {profissional} está marcado para {dia_semana}, {data}, às {hora}. Confirme sua presença ou peça para remarcar por este link: {link_confirmacao} Obrigado!",
   },
   {
     key: "lembrete",
     name: "Lembrete (véspera)",
-    body: "Olá, {primeiro_nome}! Passando para lembrar do seu atendimento de {dia_semana}, {data}, às {hora}, com {profissional} ({servico}). Se precisar remarcar, é só responder esta mensagem. {clinica}",
+    body: "Olá, {primeiro_nome}! Passando para lembrar do seu atendimento de {dia_semana}, {data}, às {hora}, com {profissional} ({servico}). Confirme ou peça para remarcar com um toque: {link_confirmacao} {clinica}",
   },
   {
     key: "encaixe",
@@ -25,7 +25,18 @@ export const DEFAULT_TEMPLATES = [
     name: "Depois de uma falta",
     body: "Olá, {primeiro_nome}! Sentimos sua falta no atendimento de {data} às {hora} com {profissional}. Quer remarcar? Temos horários disponíveis. {clinica}",
   },
+  {
+    key: "renovacao",
+    name: "Pacote terminando",
+    body: "Olá, {primeiro_nome}! Aqui é do {clinica}. Seu pacote de {servico} com {profissional} está terminando ({saldo}). Quer que já deixemos o próximo pacote reservado para manter os seus horários?",
+  },
 ];
+
+/** Textos antigos dos modelos padrão: a migração troca só quem não personalizou. */
+export const OLD_DEFAULT_BODIES = {
+  confirmacao: "Olá, {primeiro_nome}! Aqui é do {clinica}. Seu atendimento de {servico} com {profissional} está marcado para {dia_semana}, {data}, às {hora}. Pode confirmar sua presença respondendo SIM? Obrigado!",
+  lembrete: "Olá, {primeiro_nome}! Passando para lembrar do seu atendimento de {dia_semana}, {data}, às {hora}, com {profissional} ({servico}). Se precisar remarcar, é só responder esta mensagem. {clinica}",
+};
 
 export const PLACEHOLDERS: [string, string][] = [
   ["{paciente}", "nome completo do paciente"],
@@ -38,6 +49,8 @@ export const PLACEHOLDERS: [string, string][] = [
   ["{servico}", "serviço"],
   ["{sala}", "sala"],
   ["{clinica}", "nome da clínica"],
+  ["{link_confirmacao}", "link para o paciente confirmar ou pedir remarcação com um toque"],
+  ["{saldo}", "saldo do pacote (ex.: 1 sessão restante), na fila de renovação"],
 ];
 
 export type MessageVars = {
@@ -49,6 +62,9 @@ export type MessageVars = {
   servico: string;
   sala: string;
   clinica: string;
+  /** Link público de confirmação do atendimento (sem ele, {link_confirmacao} some do texto). */
+  link?: string | null;
+  saldo?: string | null;
 };
 
 const WEEKDAYS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
@@ -68,8 +84,14 @@ export function fillTemplate(body: string, v: MessageVars): string {
     servico: v.servico,
     sala: v.sala,
     clinica: v.clinica,
+    link_confirmacao: v.link ?? "",
+    saldo: v.saldo ?? "",
   };
-  return body.replace(/\{(\w+)\}/g, (all, k: string) => map[k] ?? all);
+  return body
+    .replace(/\{(\w+)\}/g, (all, k: string) => map[k] ?? all)
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/ +([.,!?])/g, "$1")
+    .trim();
 }
 
 /** Link que abre o WhatsApp com a mensagem pronta. Telefone só com dígitos e DDI (5516…). */

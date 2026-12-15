@@ -1,3 +1,4 @@
+import { confirmLinkBuilder } from "@/lib/confirm-link";
 import { db } from "@/lib/db";
 import { appointmentScope, patientScope, requireUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -67,6 +68,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
     }),
   ]);
 
+  const confirmLink = await confirmLinkBuilder();
   const events: CalEvent[] = appts.map((a) => {
     const wa = pickWhatsApp(a.patient.contacts, a.patient.guardians);
     const startMin = spMinutesOf(a.startsAt);
@@ -98,6 +100,8 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
       phoneTo: wa?.to ?? null,
       seriesId: a.seriesId,
       packageLabel: a.package ? packageLine(a.package) : null,
+      confirmLink: confirmLink(a.id),
+      patientReply: a.replyHandledAt ? null : a.patientReply,
     };
   });
 
