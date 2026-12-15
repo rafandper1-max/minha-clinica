@@ -44,6 +44,7 @@ tests/                         testes automáticos
 
 | Guia | Para quê |
 | --- | --- |
+| [docs/PUBLICACAO.md](docs/PUBLICACAO.md) | **Recomendado:** publicar na nuvem (Vercel + Neon, São Paulo), sem servidor |
 | [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md) | Instalar em um servidor, do zero |
 | [docs/NOVO-CLIENTE.md](docs/NOVO-CLIENTE.md) | Replicar para um novo cliente |
 | [docs/OPERACAO.md](docs/OPERACAO.md) | Backup, restauração, atualização, usuários |

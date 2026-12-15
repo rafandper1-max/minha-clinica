@@ -26,7 +26,7 @@ O código é o mesmo para todos. O que muda por cliente fica em `clientes/<slug>
    ```bash
    git add clientes/clinica-voz-ativa/cliente.json && git commit -m "Cliente clinica-voz-ativa"
    ```
-5. **Instale** em um servidor novo seguindo [IMPLANTACAO.md](IMPLANTACAO.md), passo 1 em diante:
+5. **Publique** na nuvem seguindo [PUBLICACAO.md](PUBLICACAO.md) (recomendado: um projeto Vercel + um banco Neon por clínica), ou instale em um servidor novo seguindo [IMPLANTACAO.md](IMPLANTACAO.md), passo 1 em diante:
    ```bash
    ./scripts/instalar.sh clinica-voz-ativa --dominio sistema.vozativa.com.br
    ```
