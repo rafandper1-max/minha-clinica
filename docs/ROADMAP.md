@@ -26,8 +26,15 @@ Pacientes, responsáveis, convênio e carteirinha · agenda por sala e profissio
 - [x] Remuneração do profissional (por hora, por atendimento, %), horas fora da agenda, fechamento com aprovação do proprietário
 - [x] Contas a pagar e a receber e fluxo de caixa com provisões da agenda
 
+### Onda 1: dinheiro e faltas (v0.4) — entregue
+
+- [x] Confirmação por link: o lembrete do WhatsApp leva um link; o paciente confirma ou pede remarcação com um toque, sem API paga
+- [x] Caixa da recepção: recebimento no check-out, recibo numerado, parcelas de pacote, estorno e fechamento do caixa do dia
+- [x] Relatório mensal para o Receita Saúde e para a NFS-e do contador (planilha)
+- [x] Fila de renovação de pacotes, autorizações e carteirinhas de convênio
+- [x] Painel do dono: dinheiro do mês, faltas, ocupação das salas, mapa de horários ociosos e pendências
+
 Pendências:
-- [ ] Recebimento de atendimentos avulsos no check-out (hoje entram no fluxo só como estimativa da agenda)
 - [ ] Tela "Meus atendimentos e repasses" para o próprio profissional consultar suas horas
 - [ ] Faturamento das guias de convênio a partir das autorizações
 - [ ] Tornar o 2FA obrigatório por perfil (ex.: Proprietário, Administrador, Financeiro) via cliente.json

@@ -365,7 +365,7 @@ export function EventDialog(props: {
               to={ev.phoneTo}
               templates={props.wa.templates}
               suggested={ev.status === "FALTOU" ? "falta" : ev.status === "AGENDADO" ? "confirmacao" : "lembrete"}
-              vars={{ paciente: ev.patientName, responsavel: ev.phoneTo, data: ev.date, hora: fmtHM(ev.startMin), profissional: ev.professionalName, servico: ev.serviceName, sala: ev.roomName, clinica: props.wa.clinic }}
+              vars={{ paciente: ev.patientName, responsavel: ev.phoneTo, data: ev.date, hora: fmtHM(ev.startMin), profissional: ev.professionalName, servico: ev.serviceName, sala: ev.roomName, clinica: props.wa.clinic, link: ev.confirmLink }}
             />
           )}
           {props.canWrite && canMove(ev) && !moving && (

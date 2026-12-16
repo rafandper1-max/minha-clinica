@@ -1,3 +1,4 @@
+import { confirmLinkBuilder } from "@/lib/confirm-link";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -64,11 +65,13 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
   const showMoney = can(user.role, "absences:financial");
   const canSchedule = can(user.role, "schedule:write");
   const canEdit = can(user.role, "patients:write");
+  const confirmLink = await confirmLinkBuilder();
   const wa = {
     contact: pickWhatsApp(patient.contacts, patient.guardians),
     clinic: getClient().nomeCurto,
     templates: (await db.messageTemplate.findMany({ where: { active: true }, orderBy: { name: "asc" } })).map((t) => ({ key: t.key, name: t.name, body: t.body })),
     patientName: patient.name,
+    links: Object.fromEntries(patient.appointments.map((a) => [a.id, confirmLink(a.id)])) as Record<string, string>,
   };
 
   return (
@@ -230,7 +233,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
 
 type Row = Awaited<ReturnType<typeof db.appointment.findMany<{ include: { professional: true; room: true; service: true; compensatedBy: true; compensates: true } }>>>[number];
 
-type Wa = { contact: { phone: string; to: string | null } | null; clinic: string; templates: WaTemplate[]; patientName: string };
+type Wa = { contact: { phone: string; to: string | null } | null; clinic: string; templates: WaTemplate[]; patientName: string; links: Record<string, string> };
 
 function AppointmentTable({ rows, canSchedule, patientId, wa }: { rows: Row[]; canSchedule: boolean; patientId: string; wa: Wa }) {
   if (rows.length === 0) return <p className="text-sm text-gray-500">Nenhum.</p>;
@@ -253,7 +256,7 @@ function AppointmentTable({ rows, canSchedule, patientId, wa }: { rows: Row[]; c
                   to={wa.contact?.to}
                   templates={wa.templates}
                   suggested={a.status === "FALTOU" ? "falta" : a.status === "AGENDADO" ? "confirmacao" : "lembrete"}
-                  vars={{ paciente: wa.patientName, responsavel: wa.contact?.to, data: spDateOf(a.startsAt), hora: fmtHM(spMinutesOf(a.startsAt)), profissional: a.professional.name, servico: a.service.name, sala: a.room.name, clinica: wa.clinic }}
+                  vars={{ paciente: wa.patientName, responsavel: wa.contact?.to, data: spDateOf(a.startsAt), hora: fmtHM(spMinutesOf(a.startsAt)), profissional: a.professional.name, servico: a.service.name, sala: a.room.name, clinica: wa.clinic, link: wa.links[a.id] }}
                 />
               )}
               {canSchedule && a.status === "FALTOU" && !a.compensatedBy && (

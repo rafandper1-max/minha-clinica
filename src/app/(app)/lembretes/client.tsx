@@ -20,6 +20,8 @@ export type ReminderRow = {
   phoneTo: string | null;
   sentAt: string | null;
   sentBy: string | null;
+  reply: "CONFIRMOU" | "REMARCAR" | null;
+  replyAt: string | null;
   vars: MessageVars;
 };
 
@@ -44,6 +46,7 @@ export function ReminderList({ rows: initial, templates, canConfirm }: { rows: R
     pending: pending.length,
     noPhone: rows.filter((r) => !r.phone).length,
     confirmed: rows.filter((r) => r.status === "CONFIRMADO").length,
+    reschedule: rows.filter((r) => r.reply === "REMARCAR").length,
   };
   const current = rows.find((r) => r.id === currentId) ?? null;
   const position = useMemo(() => (current ? rows.filter((r) => r.phone).findIndex((r) => r.id === current.id) + 1 : 0), [rows, current]);
@@ -85,12 +88,13 @@ export function ReminderList({ rows: initial, templates, canConfirm }: { rows: R
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
         {[
           ["Atendimentos", stats.total],
           ["Lembretes enviados", stats.sent],
           ["Faltam enviar", stats.pending],
           ["Já confirmados", stats.confirmed],
+          ["Pediram remarcação", stats.reschedule],
           ["Sem WhatsApp", stats.noPhone],
         ].map(([l, v]) => (
           <div key={l} className="card">
@@ -167,7 +171,11 @@ export function ReminderList({ rows: initial, templates, canConfirm }: { rows: R
                     {r.phone && <span className="block text-xs text-gray-500">{formatPhone(r.phone)}{r.phoneTo ? ` (${r.phoneTo})` : ""}</span>}
                   </td>
                   <td>{r.professional}<span className="block text-xs text-gray-500">{r.service}</span></td>
-                  <td><StatusBadge status={r.status} /></td>
+                  <td>
+                    <StatusBadge status={r.status} />
+                    {r.reply === "CONFIRMOU" && r.replyAt && <span className="block text-[11px] text-green-700">confirmou pelo link {timeOf(r.replyAt)}</span>}
+                    {r.reply === "REMARCAR" && <span className="block text-[11px] font-medium text-amber-700">pediu para remarcar</span>}
+                  </td>
                   <td className="text-xs">
                     {!r.phone ? (
                       <span className="text-amber-700" title="Cadastre o WhatsApp do paciente ou do responsável">sem WhatsApp</span>

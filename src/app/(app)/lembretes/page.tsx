@@ -1,3 +1,4 @@
+import { confirmLinkBuilder } from "@/lib/confirm-link";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { appointmentScope, requireUser } from "@/lib/auth";
@@ -28,6 +29,7 @@ export default async function Lembretes({ searchParams }: { searchParams: Promis
     db.messageTemplate.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
   ]);
 
+  const confirmLink = await confirmLinkBuilder();
   const rows: ReminderRow[] = appts.map((a) => {
     const wa = pickWhatsApp(a.patient.contacts, a.patient.guardians);
     const hora = fmtHM(spMinutesOf(a.startsAt));
@@ -43,9 +45,11 @@ export default async function Lembretes({ searchParams }: { searchParams: Promis
       phoneTo: wa?.to ?? null,
       sentAt: a.reminderSentAt?.toISOString() ?? null,
       sentBy: a.reminderSentBy,
+      reply: a.patientReply,
+      replyAt: a.patientReplyAt?.toISOString() ?? null,
       vars: {
         paciente: a.patient.name, responsavel: wa?.to ?? null, data: spDateOf(a.startsAt), hora,
-        profissional: a.professional.name, servico: a.service.name, sala: a.room.name, clinica: client.nomeCurto,
+        profissional: a.professional.name, servico: a.service.name, sala: a.room.name, clinica: client.nomeCurto, link: confirmLink(a.id),
       },
     };
   });
@@ -58,7 +62,7 @@ export default async function Lembretes({ searchParams }: { searchParams: Promis
         <div>
           <h1 className="h1 mb-0">{label}</h1>
           <p className="text-sm text-gray-600">
-            Atendimentos de {WEEKDAYS[weekday(date)]}, {d}/{m}. O sistema prepara a mensagem de cada paciente; você confere e envia no WhatsApp, um por vez.
+            Atendimentos de {WEEKDAYS[weekday(date)]}, {d}/{m}. O sistema prepara a mensagem de cada paciente com o link de confirmação; você confere e envia no WhatsApp, um por vez. Quando o paciente toca no link, a resposta aparece aqui e na tela Hoje.
           </p>
         </div>
         <form className="ml-auto flex items-center gap-1 text-sm" action="/lembretes">
@@ -67,6 +71,7 @@ export default async function Lembretes({ searchParams }: { searchParams: Promis
           <button className="btn-ghost">Ver</button>
           <Link className="btn-ghost" href={`/lembretes?data=${addDays(date, 1)}`} aria-label="Próximo dia">›</Link>
           {date !== tomorrow && <Link className="btn-ghost" href="/lembretes">Amanhã</Link>}
+          <Link className="btn-ghost" href="/renovacoes">Renovações de pacotes</Link>
         </form>
       </div>
       <ReminderList

@@ -144,3 +144,16 @@ export async function cancelPackage(id: string): Promise<PackageState> {
   revalidate(pkg.patientId);
   return { ok: true, message: `Pacote cancelado.${r.count ? ` ${r.count} parcela(s) a receber cancelada(s).` : ""}` };
 }
+
+/** Fila de renovação: marca (ou desmarca) que o paciente já foi avisado de que o pacote está acabando. */
+export async function markRenewalNotified(form: FormData) {
+  const user = await requireUser("packages:write");
+  const id = String(form.get("id"));
+  const on = form.get("on") === "1";
+  const pkg = await db.sessionPackage.findUnique({ where: { id } });
+  if (!pkg) return;
+  await db.sessionPackage.update({ where: { id }, data: on ? { renewalNotifiedAt: new Date(), renewalNotifiedBy: user.name } : { renewalNotifiedAt: null, renewalNotifiedBy: null } });
+  await audit(user.id, on ? "renovacao_avisada" : "renovacao_desmarcada", "SessionPackage", id);
+  revalidatePath("/renovacoes");
+  revalidatePath("/");
+}
