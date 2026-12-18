@@ -50,6 +50,7 @@ async function limpar() {
   await db.careAssignment.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } });
   await db.appointment.updateMany({ where: { packageId: { in: pkgIds } }, data: { packageId: null } });
   await db.sessionPackage.deleteMany({ where: { id: { in: pkgIds } } });
+  await db.waitlistEntry.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } });
   const pats = await db.patient.deleteMany({ where: { id: { in: pIds } } });
   const prs = await db.professional.deleteMany({ where: { id: { in: proIds } } });
   const ins = await db.insuranceProvider.findMany({ where: { name: { endsWith: TAG } }, select: { id: true } });
@@ -136,6 +137,7 @@ async function criar() {
   // Pacientes
   const patients: (Patient & { insurances: PatientInsurance[] })[] = [];
   const today = todaySP();
+  const DEMO_SOURCES = ["Indicação de paciente", "Indicação médica", "Google", "Instagram", "Convênio", "Escola ou empresa"];
   let n = 0;
   for (const name of ADULTOS) {
     n++;
@@ -145,7 +147,7 @@ async function criar() {
       data: {
         name, legacyCode: `${CODE}${String(n).padStart(3, "0")}`, birthDate: new Date(birth),
         email: `${name.split(" ")[0].toLowerCase().normalize("NFD").replace(/[^a-z]/g, "")}${n}@exemplo.com`,
-        alerts: pick(ALERTAS), consentLgpdAt: new Date(),
+        alerts: pick(ALERTAS), consentLgpdAt: new Date(), source: pick(DEMO_SOURCES),
         // Alguns sem WhatsApp, para aparecerem como "sem WhatsApp" nos lembretes
         contacts: hasWa ? { create: [{ kind: "WHATSAPP", value: fakePhone(n) }] } : undefined,
         insurances: insurers.length && rnd() < 0.55
@@ -161,7 +163,7 @@ async function criar() {
     const phone = fakePhone(n);
     patients.push(await db.patient.create({
       data: {
-        name: child, legacyCode: `${CODE}${String(n).padStart(3, "0")}`, birthDate: new Date(birth), alerts: pick(ALERTAS), consentLgpdAt: new Date(),
+        name: child, legacyCode: `${CODE}${String(n).padStart(3, "0")}`, birthDate: new Date(birth), alerts: pick(ALERTAS), consentLgpdAt: new Date(), source: pick(DEMO_SOURCES),
         guardians: { create: [{ name: guardian, relation, phone: n % 9 === 0 ? null : phone, isLegal: true, isFinancial: true }] },
         insurances: insurers.length && rnd() < 0.6
           ? { create: [{ providerId: pick(insurers).id, cardNumber: String(Math.floor(rnd() * 1e12)).padStart(12, "0"), plan: "Ambulatorial", validUntil: new Date(addDays(today, Math.floor(rnd() * 300) + 10)) }] }

@@ -30,6 +30,26 @@ export const DEFAULT_TEMPLATES = [
     name: "Pacote terminando",
     body: "Olá, {primeiro_nome}! Aqui é do {clinica}. Seu pacote de {servico} com {profissional} está terminando ({saldo}). Quer que já deixemos o próximo pacote reservado para manter os seus horários?",
   },
+  {
+    key: "pos_avaliacao",
+    name: "Depois da avaliação",
+    body: "Olá, {primeiro_nome}! Aqui é do {clinica}. Como você está desde a avaliação com {profissional}? Se quiser, já reservamos os horários para começar o acompanhamento. Temos vagas nesta semana.",
+  },
+  {
+    key: "retorno",
+    name: "Sentimos sua falta (retorno)",
+    body: "Olá, {primeiro_nome}! Aqui é do {clinica}. Faz um tempo desde o seu último atendimento com {profissional}. Que tal agendar um retorno para acompanharmos sua evolução? Responda esta mensagem e encontramos o melhor horário.",
+  },
+  {
+    key: "aniversario",
+    name: "Feliz aniversário",
+    body: "Olá, {primeiro_nome}! Toda a equipe do {clinica} deseja um feliz aniversário! Muita saúde e alegria neste novo ano. 🎉",
+  },
+  {
+    key: "pesquisa",
+    name: "Pesquisa de satisfação",
+    body: "Olá, {primeiro_nome}! Obrigado por escolher o {clinica}. Em 10 segundos, como foi seu atendimento com {profissional}? Sua opinião nos ajuda muito: {link_avaliacao}",
+  },
 ];
 
 /** Textos antigos dos modelos padrão: a migração troca só quem não personalizou. */
@@ -51,6 +71,7 @@ export const PLACEHOLDERS: [string, string][] = [
   ["{clinica}", "nome da clínica"],
   ["{link_confirmacao}", "link para o paciente confirmar ou pedir remarcação com um toque"],
   ["{saldo}", "saldo do pacote (ex.: 1 sessão restante), na fila de renovação"],
+  ["{link_avaliacao}", "link da pesquisa de satisfação (nota de 0 a 10), na tela Oportunidades"],
 ];
 
 export type MessageVars = {
@@ -65,6 +86,8 @@ export type MessageVars = {
   /** Link público de confirmação do atendimento (sem ele, {link_confirmacao} some do texto). */
   link?: string | null;
   saldo?: string | null;
+  /** Link público da pesquisa de satisfação. */
+  linkAvaliacao?: string | null;
 };
 
 const WEEKDAYS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
@@ -86,6 +109,7 @@ export function fillTemplate(body: string, v: MessageVars): string {
     clinica: v.clinica,
     link_confirmacao: v.link ?? "",
     saldo: v.saldo ?? "",
+    link_avaliacao: v.linkAvaliacao ?? "",
   };
   return body
     .replace(/\{(\w+)\}/g, (all, k: string) => map[k] ?? all)

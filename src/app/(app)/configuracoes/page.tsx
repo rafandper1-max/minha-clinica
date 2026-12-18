@@ -15,7 +15,8 @@ import { PAY_MODEL_LABEL } from "@/lib/payroll";
 import { KIND_LABEL, SCHEDULABLE_KINDS } from "@/lib/catalog";
 import { CrudTable, type FieldDef } from "./crud-table";
 import { WhatsAppModeForm } from "./whatsapp-mode-form";
-import { getWhatsAppMode } from "@/lib/settings";
+import { getGrowthSettings, getWhatsAppMode } from "@/lib/settings";
+import { GrowthSettingsForm } from "./growth-form";
 
 const TABS = [
   ["usuarios", "Usuários e acessos"],
@@ -26,6 +27,7 @@ const TABS = [
   ["convenios", "Convênios"],
   ["especialidades", "Especialidades"],
   ["mensagens", "Mensagens WhatsApp"],
+  ["oportunidades", "Oportunidades"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -65,6 +67,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       {tab === "convenios" && <Insurances />}
       {tab === "especialidades" && <Specialties />}
       {tab === "mensagens" && <Templates />}
+      {tab === "oportunidades" && <GrowthSettingsForm {...(await getGrowthSettings())} />}
     </div>
   );
 }
@@ -210,6 +213,7 @@ async function Services({ specOptions }: { specOptions: SpecOpts }) {
         { name: "durationMin", label: "Duração (minutos)", type: "number", required: true, showIf: { field: "kind", values: SCHEDULABLE } },
         { name: "price", label: "Preço (R$)", type: "money", required: true },
         { name: "tussCode", label: "Código TUSS", help: "Opcional; usado no faturamento de convênios." },
+        { name: "nbsCode", label: "Código NBS (nota fiscal)", help: "Código do serviço na NFS-e nacional. Confirme com o contador: é ele que garante a redução de 60% de IBS/CBS para serviços de saúde." },
         { name: "description", label: "Descrição", type: "textarea" },
       ]}
       save={saveService}
@@ -223,7 +227,7 @@ async function Services({ specOptions }: { specOptions: SpecOpts }) {
         ]),
         values: {
           name: s.name, kind: s.kind, specialtyId: s.specialtyId, durationMin: String(s.durationMin),
-          price: centsToInput(s.priceCents), tussCode: s.tussCode ?? "", description: s.description ?? "",
+          price: centsToInput(s.priceCents), tussCode: s.tussCode ?? "", nbsCode: s.nbsCode ?? "", description: s.description ?? "",
         },
       }))}
     />

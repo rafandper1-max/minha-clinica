@@ -4,6 +4,7 @@ import { patientScope, requireUser } from "@/lib/auth";
 import { formatPhone } from "@/lib/contacts";
 import { formatCpf } from "@/lib/cpf";
 import { PatientForm } from "../../novo/form";
+import { getGrowthSettings } from "@/lib/settings";
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : undefined);
 
@@ -28,10 +29,11 @@ export default async function EditarPaciente({ params }: { params: Promise<{ id:
       <h1 className="h1">Editar paciente</h1>
       <PatientForm
         providers={providers.map((x) => ({ id: x.id, name: x.name }))}
+        sources={(await getGrowthSettings()).sources}
         patientId={p.id}
         initial={{
           name: p.name, cpf: p.cpf ? formatCpf(p.cpf) : undefined, rg: p.rg ?? undefined, birthDate: iso(p.birthDate),
-          email: p.email ?? undefined, address: p.address ?? undefined, alerts: p.alerts ?? undefined, notes: p.notes ?? undefined,
+          email: p.email ?? undefined, address: p.address ?? undefined, source: p.source ?? undefined, alerts: p.alerts ?? undefined, notes: p.notes ?? undefined,
           telefone: phone(contact("TELEFONE")), whatsapp: phone(contact("WHATSAPP")),
           instagram: contact("INSTAGRAM") ? `@${contact("INSTAGRAM")}` : undefined,
           consentLgpd: !!p.consentLgpdAt,

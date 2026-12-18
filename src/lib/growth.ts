@@ -1,0 +1,127 @@
+/**
+ * Regras puras do módulo "Oportunidades" (sem banco): aniversários, retorno de pacientes,
+ * NPS da pesquisa de satisfação e encaixe da lista de espera em horários liberados.
+ */
+
+export const DAY_MS = 24 * 3600 * 1000;
+
+/** Quantos dias depois de um contato ativo o paciente fica fora das filas de retorno. */
+export const OUTREACH_COOLDOWN_DAYS = 30;
+
+export const DEFAULT_INACTIVE_DAYS = 60;
+/** Avaliações feitas há até tantos dias entram na fila "avaliou e não começou". */
+export const EVALUATION_WINDOW_DAYS = 120;
+
+export const DEFAULT_SOURCES = [
+  "Indicação de paciente",
+  "Indicação médica",
+  "Google",
+  "Instagram",
+  "Site",
+  "Convênio",
+  "Escola ou empresa",
+  "Passou na frente",
+  "Outro",
+];
+
+export const PERIODS = [
+  ["MANHA", "Manhã"],
+  ["TARDE", "Tarde"],
+  ["NOITE", "Noite"],
+] as const;
+export type Period = (typeof PERIODS)[number][0];
+export const PERIOD_LABEL: Record<string, string> = Object.fromEntries(PERIODS);
+
+export const WEEKDAY_OPTIONS: [number, string][] = [[1, "seg"], [2, "ter"], [3, "qua"], [4, "qui"], [5, "sex"], [6, "sáb"]];
+
+/** Turno de um horário (minutos desde a meia-noite): manhã até 12h, tarde até 18h, noite depois. */
+export function periodOf(minutes: number): Period {
+  return minutes < 12 * 60 ? "MANHA" : minutes < 18 * 60 ? "TARDE" : "NOITE";
+}
+
+function parts(iso: string): [number, number, number] {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return [y, m, d];
+}
+
+const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+
+/**
+ * Dias até o próximo aniversário (0 = hoje). Quem nasceu em 29/02 comemora em 28/02 nos anos não bissextos.
+ * As datas são YYYY-MM-DD (nascimento em @db.Date e "hoje" no fuso de São Paulo).
+ */
+export function daysUntilBirthday(birth: string, today: string): number {
+  const [, bm, bd] = parts(birth);
+  const [ty] = parts(today);
+  const [, tm, td] = parts(today);
+  const t = Date.UTC(ty, tm - 1, td);
+  const at = (y: number) => Date.UTC(y, bm - 1, bm === 2 && bd === 29 && !isLeap(y) ? 28 : bd);
+  let next = at(ty);
+  if (next < t) next = at(ty + 1);
+  return Math.round((next - t) / DAY_MS);
+}
+
+/** Idade que a pessoa completa no próximo aniversário (ou hoje, se for hoje). */
+export function turningAge(birth: string, today: string): number {
+  const [by, bm, bd] = parts(birth);
+  const [ty, tm, td] = parts(today);
+  const passed = tm > bm || (tm === bm && td > bd);
+  return ty - by + (passed ? 1 : 0);
+}
+
+/** O paciente pode voltar para uma fila de contato? (nunca contatado, ou contatado há mais de N dias) */
+export function outreachAllowed(outreachAt: Date | null | undefined, now: Date, coolDays = OUTREACH_COOLDOWN_DAYS): boolean {
+  return !outreachAt || now.getTime() - outreachAt.getTime() >= coolDays * DAY_MS;
+}
+
+export type NpsSummary = { count: number; promoters: number; passives: number; detractors: number; nps: number | null; average: number | null };
+
+/** NPS = % de promotores (9 e 10) − % de detratores (0 a 6), arredondado. */
+export function npsSummary(scores: number[]): NpsSummary {
+  const valid = scores.filter((s) => Number.isInteger(s) && s >= 0 && s <= 10);
+  const promoters = valid.filter((s) => s >= 9).length;
+  const detractors = valid.filter((s) => s <= 6).length;
+  const passives = valid.length - promoters - detractors;
+  if (!valid.length) return { count: 0, promoters, passives, detractors, nps: null, average: null };
+  return {
+    count: valid.length,
+    promoters,
+    passives,
+    detractors,
+    nps: Math.round(((promoters - detractors) / valid.length) * 100),
+    average: Math.round((valid.reduce((a, b) => a + b, 0) / valid.length) * 10) / 10,
+  };
+}
+
+export type WaitlistPrefs = { professionalId: string | null; periods: string[]; weekdays: number[] };
+export type FreeSlot = { professionalId: string; weekday: number; minutes: number };
+
+/** A entrada da lista de espera aceita este horário? (profissional, dia da semana e turno; vazio = qualquer) */
+export function waitlistMatches(entry: WaitlistPrefs, slot: FreeSlot): boolean {
+  if (entry.professionalId && entry.professionalId !== slot.professionalId) return false;
+  if (entry.weekdays.length && !entry.weekdays.includes(slot.weekday)) return false;
+  if (entry.periods.length && !entry.periods.includes(periodOf(slot.minutes))) return false;
+  return true;
+}
+
+/** Converte a lista de origens digitada (uma por linha) em itens limpos e sem repetição. */
+export function parseSources(text: string | null | undefined): string[] {
+  if (!text) return DEFAULT_SOURCES;
+  const out: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const s = raw.trim().slice(0, 60);
+    if (s && !out.some((x) => x.toLowerCase() === s.toLowerCase())) out.push(s);
+  }
+  return out.length ? out : DEFAULT_SOURCES;
+}
+
+/** Endereço de avaliação no Google: só aceita https, para não virar link estranho na página pública. */
+export function safeReviewUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url.trim());
+    return u.protocol === "https:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}

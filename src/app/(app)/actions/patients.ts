@@ -17,6 +17,7 @@ const PatientSchema = z.object({
   birthDate: opt,
   email: opt,
   address: opt,
+  source: z.string().trim().max(60).optional().transform((v) => (v ? v : undefined)),
   alerts: opt,
   notes: opt,
   telefone: opt,
@@ -92,6 +93,7 @@ export async function createPatient(_prev: PatientFormState, form: FormData): Pr
       birthDate: p.birthDate ? new Date(p.birthDate) : null,
       email: p.email?.toLowerCase(),
       address: p.address,
+      source: p.source,
       alerts: p.alerts,
       notes: p.notes,
       consentLgpdAt: p.consentLgpd ? new Date() : null,
@@ -127,6 +129,7 @@ export async function updatePatient(_prev: PatientFormState, form: FormData): Pr
     birthDate: p.birthDate ? new Date(p.birthDate) : null,
     email: p.email?.toLowerCase() ?? null,
     address: p.address ?? null,
+    source: p.source ?? null,
     alerts: p.alerts ?? null,
     notes: p.notes ?? null,
     consentLgpdAt: p.consentLgpd ? (before.consentLgpdAt ?? new Date()) : null,
@@ -153,7 +156,7 @@ export async function updatePatient(_prev: PatientFormState, form: FormData): Pr
 
   const contactStr = (list: { kind: string; value: string }[]) =>
     list.filter((c) => kinds.includes(c.kind as ContactKindLite)).map((c) => `${c.kind}:${c.value}`).sort().join(", ");
-  const diff: Record<string, unknown> = changes(before, core, ["name", "cpf", "rg", "birthDate", "email", "address", "alerts", "notes", "consentLgpdAt"]);
+  const diff: Record<string, unknown> = changes(before, core, ["name", "cpf", "rg", "birthDate", "email", "address", "source", "alerts", "notes", "consentLgpdAt"]);
   if (contactStr(before.contacts) !== contactStr(newContacts)) diff.contatos = { de: contactStr(before.contacts), para: contactStr(newContacts) };
   const gStr = (g?: { name: string; phone: string | null } | null) => (g ? `${g.name}${g.phone ? ` ${g.phone}` : ""}` : null);
   if (gStr(g0) !== gStr(p.respNome ? guardianOf(p) : null)) diff.responsavel = { de: gStr(g0), para: gStr(p.respNome ? guardianOf(p) : null) };
