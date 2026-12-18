@@ -16,6 +16,8 @@ export type HealthReceiptRow = {
   amountCents: number;
   method: string | null;
   description: string;
+  /** Código NBS do serviço (NFS-e nacional / reforma tributária), quando cadastrado. */
+  nbsCode?: string | null;
 };
 
 /**
@@ -35,7 +37,8 @@ export async function healthReceiptRows(month: string): Promise<HealthReceiptRow
     include: {
       patient: { select: { name: true, cpf: true, guardians: { select: { name: true, cpf: true, isFinancial: true, isLegal: true } } } },
       professional: { select: { id: true, name: true, council: true, councilNumber: true } },
-      package: { select: { professional: { select: { id: true, name: true, council: true, councilNumber: true } } } },
+      package: { select: { professional: { select: { id: true, name: true, council: true, councilNumber: true } }, service: { select: { nbsCode: true } } } },
+      appointment: { select: { service: { select: { nbsCode: true } } } },
     },
     orderBy: [{ paidAt: "asc" }, { receiptNo: "asc" }],
   });
@@ -56,6 +59,7 @@ export async function healthReceiptRows(month: string): Promise<HealthReceiptRow
       amountCents: e.amountCents,
       method: e.method,
       description: e.description,
+      nbsCode: e.appointment?.service.nbsCode ?? e.package?.service.nbsCode ?? null,
     };
   });
 }
@@ -66,9 +70,9 @@ export function healthReceiptsCsv(rows: HealthReceiptRow[]): string {
     const s = v === null ? "" : String(v);
     return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const head = ["Profissional", "Conselho", "Data do pagamento", "Recibo nº", "Quem pagou", "CPF de quem pagou", "Paciente", "CPF do paciente", "Valor (R$)", "Forma", "Descrição"];
+  const head = ["Profissional", "Conselho", "Data do pagamento", "Recibo nº", "Quem pagou", "CPF de quem pagou", "Paciente", "CPF do paciente", "Valor (R$)", "Forma", "Descrição", "Código NBS"];
   const lines = rows.map((r) =>
-    [r.professional, r.council, r.paidAt.split("-").reverse().join("/"), r.receiptNo, r.payerName, r.payerCpf, r.patientName, r.patientCpf, (r.amountCents / 100).toFixed(2).replace(".", ","), r.method, r.description].map(q).join(";"),
+    [r.professional, r.council, r.paidAt.split("-").reverse().join("/"), r.receiptNo, r.payerName, r.payerCpf, r.patientName, r.patientCpf, (r.amountCents / 100).toFixed(2).replace(".", ","), r.method, r.description, r.nbsCode ?? null].map(q).join(";"),
   );
   return "﻿" + [head.join(";"), ...lines].join("\r\n") + "\r\n";
 }

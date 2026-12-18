@@ -20,6 +20,8 @@ import { ORIGIN_LABEL, PACKAGE_APPTS, packageBalance, packageSituation, SITUATIO
 import { todaySP } from "@/lib/format";
 import { centsToInput } from "@/lib/money";
 import { OpenPackageButton, PackageActions } from "./packages";
+import { PERIODS, PERIOD_LABEL, WEEKDAY_OPTIONS } from "@/lib/growth";
+import { addToWaitlist, updateWaitlist } from "../../actions/growth";
 
 const CONTACT_LABEL = { TELEFONE: "Telefone", WHATSAPP: "WhatsApp", INSTAGRAM: "Instagram", FACEBOOK: "Facebook", EMAIL: "E-mail" };
 
@@ -66,6 +68,14 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
   const canSchedule = can(user.role, "schedule:write");
   const canEdit = can(user.role, "patients:write");
   const confirmLink = await confirmLinkBuilder();
+  const canGrowth = can(user.role, "growth:work");
+  const [waitlist, waitPros, waitServices] = canGrowth
+    ? await Promise.all([
+        db.waitlistEntry.findMany({ where: { patientId: patient.id, status: "AGUARDANDO" }, include: { professional: true, service: true }, orderBy: { createdAt: "asc" } }),
+        db.professional.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+        db.service.findMany({ where: { active: true, kind: { not: "PRODUTO" } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+      ])
+    : [[], [], []];
   const wa = {
     contact: pickWhatsApp(patient.contacts, patient.guardians),
     clinic: getClient().nomeCurto,
@@ -82,6 +92,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
           <p className="text-sm text-gray-500">
             {patient.cpf && <>CPF {formatCpf(patient.cpf)} · </>}
             {patient.birthDate && <>Nascimento {fmtDay(patient.birthDate)} · </>}
+            {patient.source && <>Conheceu por: {patient.source} · </>}
             {patient.consentLgpdAt ? "Consentimento LGPD registrado" : <span className="text-amber-700">Sem consentimento LGPD</span>}
           </p>
         </div>
@@ -152,6 +163,70 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
           </dl>
         </div>
       </div>
+
+      {canGrowth && patient.active && (
+        <div className="card" id="espera">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="h2 mb-0">Lista de espera</h2>
+            <Link className="text-xs underline" href="/oportunidades#horarios">Ver horários liberados</Link>
+          </div>
+          {waitlist.length > 0 ? (
+            <ul className="mt-2 space-y-1 text-sm">
+              {waitlist.map((w) => (
+                <li key={w.id} className="flex flex-wrap items-center gap-2">
+                  <span>
+                    Aguardando {w.professional?.name ?? "qualquer profissional"}{w.service ? ` · ${w.service.name}` : ""} ·{" "}
+                    {w.weekdays.length ? w.weekdays.map((d) => WEEKDAY_OPTIONS.find(([n]) => n === d)?.[1]).join(", ") : "qualquer dia"} ·{" "}
+                    {w.periods.length ? w.periods.map((p) => PERIOD_LABEL[p]).join(", ") : "qualquer turno"}
+                    <span className="text-xs text-gray-500"> · desde {fmtDate(w.createdAt)}</span>
+                  </span>
+                  <form action={updateWaitlist}><input type="hidden" name="id" value={w.id} /><input type="hidden" name="acao" value="encaixado" /><button className="btn-ghost">Encaixado</button></form>
+                  <form action={updateWaitlist}><input type="hidden" name="id" value={w.id} /><input type="hidden" name="acao" value="desistiu" /><button className="btn-ghost">Desistiu</button></form>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-xs text-gray-500">Quer um horário que está cheio, ou um horário melhor? Coloque na lista: quando alguém cancelar, ele aparece em Oportunidades.</p>
+          )}
+          <details className="mt-2">
+            <summary className="cursor-pointer text-sm font-medium" style={{ color: "var(--cor-primaria)" }}>+ Colocar na lista de espera</summary>
+            <form action={addToWaitlist} className="mt-2 grid gap-3 md:grid-cols-2">
+              <input type="hidden" name="patientId" value={patient.id} />
+              <div>
+                <label className="label" htmlFor="w-prof">Profissional</label>
+                <select className="input" id="w-prof" name="professionalId" defaultValue="">
+                  <option value="">Qualquer profissional</option>
+                  {waitPros.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="label" htmlFor="w-serv">Serviço</label>
+                <select className="input" id="w-serv" name="serviceId" defaultValue="">
+                  <option value="">Não definido</option>
+                  {waitServices.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </div>
+              <fieldset>
+                <legend className="label">Dias (nenhum = qualquer)</legend>
+                <div className="flex flex-wrap gap-3 text-sm">
+                  {WEEKDAY_OPTIONS.map(([n, l]) => <label key={n} className="flex items-center gap-1"><input type="checkbox" name="weekdays" value={n} />{l}</label>)}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend className="label">Turnos (nenhum = qualquer)</legend>
+                <div className="flex flex-wrap gap-3 text-sm">
+                  {PERIODS.map(([v, l]) => <label key={v} className="flex items-center gap-1"><input type="checkbox" name="periods" value={v} />{l}</label>)}
+                </div>
+              </fieldset>
+              <div className="md:col-span-2">
+                <label className="label" htmlFor="w-notes">Observação</label>
+                <input className="input" id="w-notes" name="notes" maxLength={300} placeholder="Ex.: só depois das 16h; prefere a sala 2" />
+              </div>
+              <div><button className="btn">Incluir na lista</button></div>
+            </form>
+          </details>
+        </div>
+      )}
 
       <div className="card" id="pacotes">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

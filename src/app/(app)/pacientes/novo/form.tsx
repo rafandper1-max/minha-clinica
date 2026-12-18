@@ -22,7 +22,7 @@ function Check({ name, children }: { name: string; children: React.ReactNode }) 
 }
 
 /** Formulário de paciente: cadastro novo ou edição (quando recebe patientId e initial). */
-export function PatientForm({ providers, patientId, initial = {} }: { providers: { id: string; name: string }[]; patientId?: string; initial?: PatientInitial }) {
+export function PatientForm({ providers, sources = [], patientId, initial = {} }: { providers: { id: string; name: string }[]; sources?: string[]; patientId?: string; initial?: PatientInitial }) {
   const [state, action, pending] = useActionState(patientId ? updatePatient : createPatient, null);
   return (
     <Initial.Provider value={initial}>
@@ -36,6 +36,13 @@ export function PatientForm({ providers, patientId, initial = {} }: { providers:
         <Field name="birthDate" label="Data de nascimento" type="date" />
         <Field name="email" label="E-mail" type="email" />
         <Field name="address" label="Endereço" span={2} />
+        <div>
+          <label className="label" htmlFor="source">Como conheceu a clínica</label>
+          <select className="input" id="source" name="source" defaultValue={(initial.source as string) ?? ""}>
+            <option value="">Não informado</option>
+            {[...sources, ...(initial.source && !sources.includes(initial.source as string) ? [initial.source as string] : [])].map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </div>
       </section>
       <section className="card grid gap-3 md:grid-cols-3">
         <h2 className="h2 md:col-span-3">Contatos (usados para reconhecer o paciente)</h2>

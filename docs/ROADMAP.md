@@ -43,6 +43,25 @@ Pendências:
 - [ ] Sincronização nos dois sentidos com o Google Agenda (hoje o celular só lê a agenda)
 - [ ] Importadores prontos para sistemas específicos, conforme o que cada cliente usa
 
+### Oportunidades (v0.5) — entregue
+
+- [x] Tela Oportunidades: horários liberados por cancelamento × lista de espera, avaliações que não viraram tratamento, pacientes para chamar de volta, aniversariantes
+- [x] Lista de espera por profissional, dias e turnos (inclusão pela ficha)
+- [x] Pesquisa de satisfação por link (NPS geral e por profissional, comentários) com convite para avaliar no Google
+- [x] "Como conheceu a clínica" no cadastro e relatório de origem × conversão × receita
+- [x] Código NBS no cadastro de serviços e na planilha mensal (reforma tributária)
+
+## Plano 2027
+
+Detalhes, oportunidades de negócio e preços sugeridos: aba "Plano 2027" do plano executável. Cada trimestre é testado no Instituto antes de ir para os outros clientes.
+
+| Trimestre | Tema | Entregas |
+|---|---|---|
+| T1 (jan-mar) | Obrigações e rotina | NFS-e nacional integrada com IBS/CBS e NBS · cobrança por PIX com QR no recibo (sem débito automático) · horários e bloqueios · área do profissional · documentos com aceite · 2FA obrigatório e senha por e-mail · painel do implantador e configuração guiada (2º cliente) |
+| T2 (abr-jun) | Diferencial auditivo | Audiograma digital e laudo · jornada do aparelho auditivo (teste, venda, retornos, garantia, troca) · estoque de pilhas e acessórios · agendamento online com pré-cadastro · teleatendimento (link de vídeo na agenda) |
+| T3 (jul-set) | Convênios e clínico | Guias e autorizações · lote TISS · conciliação e glosas · prontuário com evolução por voz (IA, com consentimento) · audiometria ocupacional e triagem escolar (B2B) · contrarreferência ao médico que indicou |
+| T4 (out-dez) | Escala | WhatsApp oficial opcional (lembrete automático) · assistente do dono por WhatsApp · decisão multi-clínica (uma instalação para vários clientes) · contrato de operador de dados (LGPD) · preparação do split payment (obrigatório em 2028) |
+
 ## Fase 2 · Clínico e lembretes (v0.2) — 6 a 8 semanas
 
 - Prontuário: anamnese, diagnóstico (CID), evolução por sessão (modelos separados para fono e psicologia), plano terapêutico, encaminhamentos, medicações

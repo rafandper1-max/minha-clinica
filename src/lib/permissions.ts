@@ -17,22 +17,25 @@ export type Capability =
   | "finance:write" // lançar, gerar fechamentos e registrar pagamentos
   | "payouts:approve" // aprovar pagamento de profissional (só o proprietário)
   | "cashier:receive" // caixa da recepção: receber no check-out, emitir recibo, fechar o caixa do dia
-  | "dashboard:read"; // painel do dono: faturamento, ocupação, pendências
+  | "dashboard:read" // painel do dono: faturamento, ocupação, pendências
+  | "growth:work"; // oportunidades: lista de espera, retorno de pacientes, aniversários, pesquisa de satisfação
 
 const MATRIX: Record<Role, Capability[]> = {
   PROPRIETARIO: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write",
     "attendance:update", "setup:write", "users:manage", "absences:financial", "audit:read", "data:import",
     "packages:write", "finance:read", "finance:write", "payouts:approve", "cashier:receive", "dashboard:read",
+    "growth:work",
   ],
   ADMINISTRADOR: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write",
     "attendance:update", "setup:write", "users:manage", "absences:financial", "audit:read", "data:import",
     "packages:write", "finance:read", "finance:write", "cashier:receive", "dashboard:read",
+    "growth:work",
   ],
   SECRETARIA: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write", "attendance:update",
-    "packages:write", "cashier:receive",
+    "packages:write", "cashier:receive", "growth:work",
   ],
   PSICOLOGO: ["patients:read", "schedule:read", "attendance:update"],
   FONOAUDIOLOGO: ["patients:read", "schedule:read", "attendance:update"],
