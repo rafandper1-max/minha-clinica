@@ -161,7 +161,7 @@ export async function saveExam(_prev: ClinicalResult, form: FormData): Promise<C
     await audit(user.id, "editar", "Exam", exam.id, { paciente: d.patientId });
   } else {
     const exam = await db.exam.create({
-      data: { ...data, patientId: d.patientId, professionalId: viewer.professionalId, authorId: user.id, confidential: viewer.council ? isConfidential(viewer.council) : false },
+      data: { ...data, patientId: d.patientId, professionalId: viewer.professionalId, authorId: user.id, confidential: false },
     });
     examId = exam.id;
     await audit(user.id, "criar", "Exam", exam.id, { paciente: d.patientId, tipo: d.type });

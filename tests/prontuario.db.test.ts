@@ -1,7 +1,7 @@
 /** Prontuário no banco: filtro de visibilidade e imutabilidade do registro assinado. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { noteWhere } from "@/lib/clinical";
+import { noteWhere, sharedWhere } from "@/lib/clinical";
 
 const run = process.env.SKIP_DB === "1" ? describe.skip : describe;
 
@@ -50,13 +50,22 @@ run("prontuário no banco", () => {
     expect(seen.map((n) => n.id).sort()).toEqual([ids.fSigned, ids.pSigned].sort());
   });
 
-  it("exames seguem a mesma regra: o da psicologia é sigiloso para a fono", async () => {
+  it("diagnósticos e exames assinados ficam disponíveis para todos os profissionais, inclusive os da psicologia", async () => {
+    const fonoDiag = await db.clinicalNote.findMany({ where: { patientId: ids.pa, ...sharedWhere({ professionalId: ids.fono, council: "CRFA", readAll: false }) } });
+    expect(fonoDiag.map((n) => n.id).sort()).toEqual([ids.fSigned, ids.fDraft, ids.pSigned].sort());
+    const psiDiag = await db.clinicalNote.findMany({ where: { patientId: ids.pa, ...sharedWhere({ professionalId: ids.psi, council: "CRP", readAll: false }) } });
+    expect(psiDiag.map((n) => n.id).sort()).toEqual([ids.fSigned, ids.pSigned].sort());
+  });
+
+  it("filtro antigo de exames por sigilo ainda funciona no noteWhere", async () => {
     const e1 = await db.exam.create({ data: { patientId: ids.pa, professionalId: ids.fono, authorId: ids.u1, date: new Date("2031-05-12"), type: "Audiometria tonal e vocal", result: "normal" } });
     const e2 = await db.exam.create({ data: { patientId: ids.pa, professionalId: ids.psi, authorId: ids.u2, date: new Date("2031-05-12"), type: "Teste psicológico", result: "x", confidential: true } });
     const fono = await db.exam.findMany({ where: { patientId: ids.pa, ...noteWhere({ professionalId: ids.fono, council: "CRFA", readAll: false }) } });
     expect(fono.map((e) => e.id)).toEqual([e1.id]);
     const dono = await db.exam.count({ where: { patientId: ids.pa, ...noteWhere({ professionalId: null, council: null, readAll: true }) } });
     expect(dono).toBe(2);
+    const fonoAll = await db.exam.count({ where: { patientId: ids.pa, ...sharedWhere({ professionalId: ids.fono, council: "CRFA", readAll: false }) } });
+    expect(fonoAll).toBe(2);
     await db.exam.deleteMany({ where: { id: { in: [e1.id, e2.id] } } });
   });
 

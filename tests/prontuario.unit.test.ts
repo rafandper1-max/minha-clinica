@@ -1,6 +1,6 @@
 /** Regras de acesso e diagnóstico atual do prontuário. */
 import { describe, expect, it } from "vitest";
-import { canAddendum, canEditNote, canSeeNote, canWriteClinical, clinicalViewer, currentDiagnoses, needsNote, normalizeCid } from "@/lib/clinical";
+import { canAddendum, canEditNote, canSeeDiagnosis, canSeeNote, canWriteClinical, clinicalViewer, currentDiagnoses, needsNote, normalizeCid } from "@/lib/clinical";
 
 const fono = { professionalId: "fono", council: "CRFA" as const, readAll: false };
 const fono2 = { professionalId: "fono2", council: "CRFA" as const, readAll: false };
@@ -34,8 +34,10 @@ describe("prontuário: acesso", () => {
     expect(canSeeNote(null, { ...draft, signedAt: signed })).toBe(false);
   });
 
-  it("registro de psicologia é sigiloso: só psicólogos leem", () => {
+  it("registro de psicologia é sigiloso: só psicólogos leem as anotações, mas o diagnóstico é de todos", () => {
     const note = { professionalId: "psi", confidential: true, signedAt: signed };
+    expect(canSeeDiagnosis(fono, note)).toBe(true);
+    expect(canSeeDiagnosis(fono2, { ...note, professionalId: "fono", confidential: false, signedAt: null })).toBe(false);
     expect(canSeeNote(fono, note)).toBe(false);
     expect(canSeeNote({ professionalId: "psi2", council: "CRP", readAll: false }, note)).toBe(true);
   });

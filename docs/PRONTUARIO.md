@@ -15,7 +15,7 @@ Pode ser ligado a um atendimento da agenda (um registro por atendimento) ou avul
 ## Regras
 - Só usuários com **cadastro de profissional ativo** leem e escrevem. Recepção, financeiro, auditoria e um proprietário sem cadastro de profissional não veem conteúdo clínico.
 - **Rascunho**: só o autor vê, edita ou descarta. **Assinado**: imutável (trigger no banco); correção por **adendo** do autor.
-- Registros de **psicologia** (conselho CRP) são **sigilosos**: só psicólogos leem. Os demais são compartilhados com os profissionais que atendem o paciente.
+- As **anotações** de **psicologia** (conselho CRP) são **sigilosas**: só psicólogos e o proprietário leem; o diagnóstico e os exames são compartilhados. Os demais registros são compartilhados com os profissionais que atendem o paciente.
 - Abrir o prontuário, registrar, assinar e adendo ficam na Auditoria.
 
 ## Atualização (2026-12-21)
@@ -23,3 +23,4 @@ Pode ser ligado a um atendimento da agenda (um registro por atendimento) ou avul
 - **Histórico de todos os atendimentos**: linha do tempo com cada atendimento (status, sala, horários de chegada/início/fim, observação da agenda) e as anotações feitas no atendimento; filtros "só com anotações" e por profissional.
 - **Histórico de exames**: audiometria, imitanciometria, BERA, processamento auditivo, avaliações, laudos externos; resultado, conclusão e link do laudo. Corrige só quem lançou.
 - **Dados fictícios**: `npm run demo:criar` também cria anotações assinadas (com diagnóstico/CID) para os atendimentos realizados e exames (internos e externos). Os profissionais fictícios não têm usuário: veja entrando como proprietário.
+- **Diagnósticos e exames compartilhados**: todo profissional do paciente vê todos os diagnósticos (com CID) e todos os exames assinados, inclusive os da psicologia. O sigilo da psicologia vale só para o texto das anotações da sessão e a conduta.

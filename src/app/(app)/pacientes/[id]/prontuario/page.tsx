@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { patientScope, requireUser } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import {
-  canAddendum, canEditNote, canSeeNote, canWriteClinical, clinicalViewer, currentDiagnoses, isConfidential, KIND_LABEL, needsNote, noteWhere,
+  canAddendum, canEditNote, canSeeDiagnosis, canSeeNote, canWriteClinical, clinicalViewer, currentDiagnoses, isConfidential, KIND_LABEL, needsNote, sharedWhere,
 } from "@/lib/clinical";
 import { fmtDateTime, fmtDay, fmtTime, todaySP } from "@/lib/format";
 import { spDateOf } from "@/lib/calendar";
@@ -59,7 +59,7 @@ export default async function Prontuario({ params, searchParams }: { params: Pro
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     }),
     db.exam.findMany({
-      where: { patientId: patient.id, ...noteWhere(viewer) },
+      where: { patientId: patient.id, ...sharedWhere(viewer) },
       include: { professional: { select: { name: true } }, author: { select: { name: true } } },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     }),
@@ -74,7 +74,8 @@ export default async function Prontuario({ params, searchParams }: { params: Pro
   const noteByAppt = new Map(notes.filter((n) => n.appointmentId).map((n) => [n.appointmentId!, n]));
   const hiddenCount = notes.filter((n) => n.signedAt && !canSeeNote(viewer, n)).length;
 
-  const diagnoses = currentDiagnoses(visible);
+  // Diagnósticos são compartilhados com todos os profissionais, inclusive os da psicologia
+  const diagnoses = currentDiagnoses(notes.filter((n) => canSeeDiagnosis(viewer, n)));
   const now = new Date();
   const done = appts.filter((a) => a.status === "REALIZADO");
   const next = appts.filter((a) => a.startsAt >= now && ["AGENDADO", "CONFIRMADO"].includes(a.status)).at(-1);
@@ -225,7 +226,7 @@ export default async function Prontuario({ params, searchParams }: { params: Pro
               ))}
             </ul>
           )}
-          {hiddenCount > 0 && <p className="mt-2 text-xs text-gray-500">{hiddenCount} registro(s) de psicologia sigiloso(s) não exibido(s) para o seu conselho.</p>}
+          {hiddenCount > 0 && <p className="mt-2 text-xs text-gray-500">As anotações de {hiddenCount} sessão(ões) de psicologia são sigilosas; o diagnóstico delas aparece acima.</p>}
         </div>
         {writer && (
           <div className="card">
@@ -352,7 +353,16 @@ export default async function Prontuario({ params, searchParams }: { params: Pro
                   {seen ? (
                     <NoteBody n={n} />
                   ) : n && n.signedAt ? (
-                    <p className="mt-1 text-xs text-violet-700">Registro de psicologia sigiloso.</p>
+                    <div className="mt-2 rounded bg-violet-50 p-2 text-sm">
+                      <p className="text-xs text-violet-800">{KIND_LABEL[n.kind]} de psicologia: anotações da sessão sigilosas.</p>
+                      {(n.diagnosis || n.cid) && (
+                        <p className="mt-1">
+                          <span className="text-xs font-medium text-gray-500">Diagnóstico: </span>
+                          {n.cid && <span className="mr-1 rounded bg-sky-50 px-1 font-mono text-xs text-sky-800">{n.cid}</span>}
+                          <span className="whitespace-pre-line">{n.diagnosis}</span>
+                        </p>
+                      )}
+                    </div>
                   ) : mine && needsNote(a) ? (
                     <Link className="btn-ghost mt-2 inline-block border-amber-500 text-amber-800" href={`${base}?atendimento=${a.id}#novo`}>Registrar anotações deste atendimento</Link>
                   ) : needsNote(a) ? (

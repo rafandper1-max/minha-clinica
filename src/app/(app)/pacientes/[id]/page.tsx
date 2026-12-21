@@ -20,7 +20,7 @@ import { ORIGIN_LABEL, PACKAGE_APPTS, packageBalance, packageSituation, SITUATIO
 import { todaySP } from "@/lib/format";
 import { centsToInput } from "@/lib/money";
 import { OpenPackageButton, PackageActions } from "./packages";
-import { clinicalViewer, currentDiagnoses, noteWhere } from "@/lib/clinical";
+import { clinicalViewer, currentDiagnoses, sharedWhere } from "@/lib/clinical";
 
 const CONTACT_LABEL = { TELEFONE: "Telefone", WHATSAPP: "WhatsApp", INSTAGRAM: "Instagram", FACEBOOK: "Facebook", EMAIL: "E-mail" };
 
@@ -69,7 +69,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
   const viewer = clinicalViewer(user);
   const diagnoses = viewer
     ? currentDiagnoses(await db.clinicalNote.findMany({
-        where: { patientId: patient.id, ...noteWhere(viewer) },
+        where: { patientId: patient.id, ...sharedWhere(viewer) },
         select: { id: true, professionalId: true, date: true, createdAt: true, diagnosis: true, cid: true, signedAt: true, professional: { select: { name: true } } },
       }))
     : [];

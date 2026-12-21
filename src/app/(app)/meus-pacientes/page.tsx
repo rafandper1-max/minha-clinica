@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { canWriteClinical, clinicalViewer, currentDiagnoses, needsNote, noteWhere } from "@/lib/clinical";
+import { canWriteClinical, clinicalViewer, currentDiagnoses, needsNote, sharedWhere } from "@/lib/clinical";
 import { fmtDateTime, fmtDay, todaySP } from "@/lib/format";
 import { spDateOf } from "@/lib/calendar";
 
@@ -39,7 +39,7 @@ export default async function MeusPacientes({ searchParams }: { searchParams: Pr
       orderBy: { startsAt: "desc" },
     }),
     db.clinicalNote.findMany({
-      where: { patientId: { in: ids }, ...noteWhere(viewer) },
+      where: { patientId: { in: ids }, ...sharedWhere(viewer) },
       select: { id: true, patientId: true, professionalId: true, date: true, createdAt: true, diagnosis: true, cid: true, signedAt: true, professional: { select: { name: true } } },
     }),
   ]);

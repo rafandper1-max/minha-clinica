@@ -12,7 +12,9 @@ import type { ClinicalNoteKind, Council, Prisma } from "@prisma/client";
  *   Os demais registros são compartilhados com a equipe que atende o paciente.
  * - O PROPRIETÁRIO lê todos os registros assinados de todos os atendimentos (pedido do Rafa, 2026-12-21);
  *   só escreve se o usuário dele estiver ligado a um cadastro de profissional.
- * - Exames seguem as mesmas regras (exame lançado por psicólogo é sigiloso).
+ * - DIAGNÓSTICOS (diagnóstico + CID) e EXAMES assinados ficam disponíveis para todos os profissionais que
+ *   atendem o paciente, inclusive os da psicologia (pedido do Rafa, 2026-12-21). O sigilo da psicologia
+ *   cobre só o texto das anotações da sessão e a conduta.
  */
 
 export const KIND_LABEL: Record<ClinicalNoteKind, string> = {
@@ -69,6 +71,20 @@ export function noteWhere(viewer: ClinicalViewer | null): Prisma.ClinicalNoteWhe
   if (viewer.professionalId) or.push({ professionalId: viewer.professionalId });
   if (viewer.readAll || viewer.council === "CRP") or.push({ signedAt: { not: null } });
   else or.push({ signedAt: { not: null }, confidential: false });
+  return { OR: or };
+}
+
+/** Diagnósticos e exames: os próprios (inclusive rascunho) e todos os assinados, sem sigilo. */
+export function canSeeDiagnosis(viewer: ClinicalViewer | null, note: NoteAccess): boolean {
+  if (!viewer) return false;
+  return isOwn(viewer, note) || !!note.signedAt;
+}
+
+/** Mesmo filtro de canSeeDiagnosis, para consultas (diagnósticos e exames). */
+export function sharedWhere(viewer: ClinicalViewer | null): Prisma.ClinicalNoteWhereInput & Prisma.ExamWhereInput {
+  if (!viewer) return { id: "__nenhum__" };
+  const or: (Prisma.ClinicalNoteWhereInput & Prisma.ExamWhereInput)[] = [{ signedAt: { not: null } }];
+  if (viewer.professionalId) or.push({ professionalId: viewer.professionalId });
   return { OR: or };
 }
 

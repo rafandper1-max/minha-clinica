@@ -83,7 +83,7 @@ export function NoteForm({
       </div>
       <p className="text-xs text-gray-500">
         Rascunho: só você vê e pode alterar. Assinado: entra no histórico do paciente e não pode mais ser alterado (correções por adendo).
-        {confidential ? " Seus registros de psicologia são sigilosos: só psicólogos da clínica leem." : " Os profissionais que atendem o paciente leem os registros assinados."}
+        {confidential ? " As anotações e a conduta de psicologia são sigilosas (só psicólogos e o proprietário leem); o diagnóstico/CID fica visível para os profissionais do paciente." : " Os profissionais que atendem o paciente leem os registros assinados; diagnóstico e exames ficam disponíveis para todos eles."}
       </p>
       {state && !state.ok && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{state.message}</p>}
       <div className="flex flex-wrap gap-2">
