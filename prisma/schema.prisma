@@ -129,6 +129,7 @@ model User {
   auditLogs          AuditLog[]
   clinicalNotes      ClinicalNote[]
   clinicalAddenda    ClinicalAddendum[]
+  exams              Exam[]
 }
 
 model Specialty {
@@ -166,6 +167,7 @@ model Professional {
   payouts       ProfessionalPayout[]
   cashEntries   CashEntry[]
   clinicalNotes ClinicalNote[]
+  exams         Exam[]
 }
 
 model Room {
@@ -364,6 +366,7 @@ model Patient {
   packages      SessionPackage[]
   cashEntries   CashEntry[]
   clinicalNotes ClinicalNote[]
+  exams         Exam[]
 }
 
 model Contact {
@@ -463,6 +466,7 @@ model Appointment {
   cashEntries       CashEntry[]
   // Evolução/registro clínico deste atendimento (um por atendimento)
   clinicalNote      ClinicalNote?
+  exams             Exam[]
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
 
@@ -515,6 +519,36 @@ model ClinicalAddendum {
   createdAt DateTime     @default(now())
 
   @@index([noteId])
+}
+
+// Histórico de exames do paciente (audiometria, BERA, processamento auditivo, avaliações, laudos externos).
+// Mesmas regras de leitura do prontuário; lançado já "assinado" (signedAt) e editável só pelo autor.
+model Exam {
+  id             String        @id @default(cuid())
+  patient        Patient       @relation(fields: [patientId], references: [id])
+  patientId      String
+  // Profissional que realizou/lançou (null = laudo externo lançado pelo proprietário)
+  professional   Professional? @relation(fields: [professionalId], references: [id])
+  professionalId String?
+  author         User          @relation(fields: [authorId], references: [id])
+  authorId       String
+  appointment    Appointment?  @relation(fields: [appointmentId], references: [id])
+  appointmentId  String?
+  date           DateTime      @db.Date
+  type           String
+  // Resultado / achados e conclusão
+  result         String
+  conclusion     String?
+  // Onde está o arquivo (link do laudo ou do equipamento), opcional
+  fileUrl        String?
+  // Externo: feito fora da clínica (laudo trazido pelo paciente)
+  external       Boolean       @default(false)
+  confidential   Boolean       @default(false)
+  signedAt       DateTime?     @default(now())
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([patientId, date])
 }
 
 // Trilha de auditoria: somente inclusão (UPDATE/DELETE bloqueados por trigger no banco)

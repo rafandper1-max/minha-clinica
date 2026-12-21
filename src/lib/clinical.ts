@@ -4,12 +4,15 @@ import type { ClinicalNoteKind, Council, Prisma } from "@prisma/client";
  * Prontuário (histórico clínico e diagnóstico por paciente).
  *
  * Regras de acesso (iguais para tela, ações e testes):
- * - Só lê e escreve quem tem cadastro de PROFISSIONAL ativo ligado ao usuário. Recepção, financeiro,
- *   auditoria e um proprietário sem cadastro de profissional não veem conteúdo clínico.
+ * - Escreve quem tem cadastro de PROFISSIONAL ativo ligado ao usuário. Recepção, financeiro,
+ *   administrador e auditoria não veem conteúdo clínico.
  * - O profissional só abre o prontuário de pacientes que ele pode ver (vinculados a ele pela agenda).
  * - Rascunho: só o autor vê e edita. Assinado: imutável (trigger no banco); correção por adendo.
- * - Registro de psicologia (conselho CRP) é sigiloso: só outro psicólogo lê (Código de Ética do CFP).
+ * - Registro de psicologia (conselho CRP) é sigiloso: só psicólogos leem (Código de Ética do CFP).
  *   Os demais registros são compartilhados com a equipe que atende o paciente.
+ * - O PROPRIETÁRIO lê todos os registros assinados de todos os atendimentos (pedido do Rafa, 2026-12-21);
+ *   só escreve se o usuário dele estiver ligado a um cadastro de profissional.
+ * - Exames seguem as mesmas regras (exame lançado por psicólogo é sigiloso).
  */
 
 export const KIND_LABEL: Record<ClinicalNoteKind, string> = {
@@ -20,15 +23,27 @@ export const KIND_LABEL: Record<ClinicalNoteKind, string> = {
   ALTA: "Alta",
 };
 
-export type ClinicalViewer = { professionalId: string; council: Council };
+export type ClinicalViewer = {
+  // Profissional ligado ao usuário (null = proprietário sem cadastro de profissional: só leitura)
+  professionalId: string | null;
+  council: Council | null;
+  // Proprietário: lê todos os registros assinados da clínica, inclusive os sigilosos
+  readAll: boolean;
+};
 
-type MaybePro = { professional?: { id: string; council: Council; active: boolean } | null };
+type MaybePro = { role?: string; professional?: { id: string; council: Council; active: boolean } | null };
 
-/** Quem pode usar o prontuário: usuário com cadastro de profissional ativo. */
+/** Quem pode usar o prontuário: profissional ativo (lê e escreve) ou proprietário (lê tudo). */
 export function clinicalViewer(user: MaybePro): ClinicalViewer | null {
-  const p = user.professional;
-  if (!p || !p.active) return null;
-  return { professionalId: p.id, council: p.council };
+  const p = user.professional?.active ? user.professional : null;
+  const readAll = user.role === "PROPRIETARIO";
+  if (!p && !readAll) return null;
+  return { professionalId: p?.id ?? null, council: p?.council ?? null, readAll };
+}
+
+/** Pode escrever no prontuário (precisa ser profissional). */
+export function canWriteClinical(viewer: ClinicalViewer | null): viewer is ClinicalViewer & { professionalId: string; council: Council } {
+  return !!viewer?.professionalId;
 }
 
 /** Registros de psicologia são sigilosos. */
@@ -36,32 +51,50 @@ export function isConfidential(council: Council): boolean {
   return council === "CRP";
 }
 
-type NoteAccess = { professionalId: string; confidential: boolean; signedAt: Date | null };
+type NoteAccess = { professionalId: string | null; confidential: boolean; signedAt: Date | null };
+
+const isOwn = (viewer: ClinicalViewer, note: NoteAccess) => !!viewer.professionalId && note.professionalId === viewer.professionalId;
 
 export function canSeeNote(viewer: ClinicalViewer | null, note: NoteAccess): boolean {
   if (!viewer) return false;
-  if (note.professionalId === viewer.professionalId) return true;
+  if (isOwn(viewer, note)) return true;
   if (!note.signedAt) return false;
-  return !note.confidential || viewer.council === "CRP";
+  return viewer.readAll || !note.confidential || viewer.council === "CRP";
 }
 
-/** Mesmo filtro de canSeeNote, para consultas no banco. */
-export function noteWhere(viewer: ClinicalViewer | null): Prisma.ClinicalNoteWhereInput {
+/** Mesmo filtro de canSeeNote, para consultas no banco (registros e exames). */
+export function noteWhere(viewer: ClinicalViewer | null): Prisma.ClinicalNoteWhereInput & Prisma.ExamWhereInput {
   if (!viewer) return { id: "__nenhum__" };
-  const shared: Prisma.ClinicalNoteWhereInput[] = [{ signedAt: { not: null }, confidential: false }];
-  if (viewer.council === "CRP") shared.push({ signedAt: { not: null }, confidential: true });
-  return { OR: [{ professionalId: viewer.professionalId }, ...shared] };
+  const or: (Prisma.ClinicalNoteWhereInput & Prisma.ExamWhereInput)[] = [];
+  if (viewer.professionalId) or.push({ professionalId: viewer.professionalId });
+  if (viewer.readAll || viewer.council === "CRP") or.push({ signedAt: { not: null } });
+  else or.push({ signedAt: { not: null }, confidential: false });
+  return { OR: or };
 }
 
 /** Só o autor edita, e só enquanto for rascunho. */
 export function canEditNote(viewer: ClinicalViewer | null, note: NoteAccess): boolean {
-  return !!viewer && note.professionalId === viewer.professionalId && !note.signedAt;
+  return !!viewer && isOwn(viewer, note) && !note.signedAt;
 }
 
 /** Adendo: o autor, depois de assinado. */
 export function canAddendum(viewer: ClinicalViewer | null, note: NoteAccess): boolean {
-  return !!viewer && note.professionalId === viewer.professionalId && !!note.signedAt;
+  return !!viewer && isOwn(viewer, note) && !!note.signedAt;
 }
+
+/** Tipos de exame sugeridos (o campo aceita qualquer texto). */
+export const EXAM_TYPES = [
+  "Audiometria tonal e vocal",
+  "Imitanciometria",
+  "BERA / PEATE",
+  "Emissões otoacústicas",
+  "Processamento auditivo central",
+  "Avaliação de linguagem",
+  "Avaliação de voz",
+  "Avaliação neuropsicológica",
+  "Teste psicológico",
+  "Laudo externo",
+];
 
 type DiagNote = { professionalId: string; date: Date; createdAt: Date; diagnosis: string | null; cid: string | null; signedAt: Date | null };
 

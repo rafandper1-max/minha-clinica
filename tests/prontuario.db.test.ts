@@ -36,13 +36,28 @@ run("prontuário no banco", () => {
   });
 
   it("fono vê os próprios (inclusive rascunho) e não vê o sigiloso da psicologia", async () => {
-    const seen = await db.clinicalNote.findMany({ where: { patientId: ids.pa, ...noteWhere({ professionalId: ids.fono, council: "CRFA" }) } });
+    const seen = await db.clinicalNote.findMany({ where: { patientId: ids.pa, ...noteWhere({ professionalId: ids.fono, council: "CRFA", readAll: false }) } });
     expect(seen.map((n) => n.id).sort()).toEqual([ids.fSigned, ids.fDraft].sort());
   });
 
   it("psicólogo vê o próprio e o assinado da fono, não o rascunho dela", async () => {
-    const seen = await db.clinicalNote.findMany({ where: { patientId: ids.pa, ...noteWhere({ professionalId: ids.psi, council: "CRP" }) } });
+    const seen = await db.clinicalNote.findMany({ where: { patientId: ids.pa, ...noteWhere({ professionalId: ids.psi, council: "CRP", readAll: false }) } });
     expect(seen.map((n) => n.id).sort()).toEqual([ids.fSigned, ids.pSigned].sort());
+  });
+
+  it("proprietário vê os assinados de todos, inclusive o sigiloso", async () => {
+    const seen = await db.clinicalNote.findMany({ where: { patientId: ids.pa, ...noteWhere({ professionalId: null, council: null, readAll: true }) } });
+    expect(seen.map((n) => n.id).sort()).toEqual([ids.fSigned, ids.pSigned].sort());
+  });
+
+  it("exames seguem a mesma regra: o da psicologia é sigiloso para a fono", async () => {
+    const e1 = await db.exam.create({ data: { patientId: ids.pa, professionalId: ids.fono, authorId: ids.u1, date: new Date("2031-05-12"), type: "Audiometria tonal e vocal", result: "normal" } });
+    const e2 = await db.exam.create({ data: { patientId: ids.pa, professionalId: ids.psi, authorId: ids.u2, date: new Date("2031-05-12"), type: "Teste psicológico", result: "x", confidential: true } });
+    const fono = await db.exam.findMany({ where: { patientId: ids.pa, ...noteWhere({ professionalId: ids.fono, council: "CRFA", readAll: false }) } });
+    expect(fono.map((e) => e.id)).toEqual([e1.id]);
+    const dono = await db.exam.count({ where: { patientId: ids.pa, ...noteWhere({ professionalId: null, council: null, readAll: true }) } });
+    expect(dono).toBe(2);
+    await db.exam.deleteMany({ where: { id: { in: [e1.id, e2.id] } } });
   });
 
   it("sem profissional não vê nada", async () => {

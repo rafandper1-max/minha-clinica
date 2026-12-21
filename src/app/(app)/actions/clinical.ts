@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { patientScope, requireUser } from "@/lib/auth";
-import { canAddendum, canEditNote, clinicalViewer, isConfidential, normalizeCid } from "@/lib/clinical";
+import { canAddendum, canEditNote, canWriteClinical, clinicalViewer, isConfidential, normalizeCid } from "@/lib/clinical";
 import { spDateOf } from "@/lib/calendar";
 import { todaySP } from "@/lib/format";
 
@@ -39,7 +39,7 @@ export async function saveClinicalNote(_prev: ClinicalResult, form: FormData): P
   if (!parsed.success) return { ok: false, message: "Escreva o registro do atendimento (mínimo 3 caracteres) e informe a data." };
   const d = parsed.data;
   const { user, viewer, patient } = await chartAccess(d.patientId);
-  if (!viewer) return { ok: false, message: "Só profissionais com cadastro ativo podem escrever no prontuário." };
+  if (!canWriteClinical(viewer)) return { ok: false, message: "Só profissionais com cadastro ativo podem escrever no prontuário." };
   if (!patient) return { ok: false, message: "Paciente não encontrado ou fora da sua lista." };
   if (d.date > todaySP()) return { ok: false, message: "A data do registro não pode ser futura." };
   const pro = await db.professional.findUniqueOrThrow({ where: { id: viewer.professionalId } });
@@ -125,4 +125,47 @@ export async function addClinicalAddendum(form: FormData) {
   await db.clinicalAddendum.create({ data: { noteId: id, authorId: user.id, text } });
   await audit(user.id, "adendo", "ClinicalNote", id, { paciente: note.patientId });
   revalidatePath(`/pacientes/${note.patientId}/prontuario`);
+}
+
+const ExamSchema = z.object({
+  id: z.string().optional(),
+  patientId: z.string().min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  type: z.string().trim().min(2).max(120),
+  result: z.string().trim().min(3).max(20000),
+  conclusion: z.string().trim().max(5000).optional(),
+  fileUrl: z.string().trim().url().refine((u) => u.startsWith("https://"), "use um link https").optional(),
+  external: z.literal("1").optional(),
+});
+
+/** Lança ou corrige um exame no histórico do paciente (profissional ou proprietário). */
+export async function saveExam(_prev: ClinicalResult, form: FormData): Promise<ClinicalResult> {
+  const raw = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string" && v.trim() !== ""));
+  const parsed = ExamSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, message: "Informe data, tipo e resultado do exame (o link do arquivo, se houver, precisa começar com https://)." };
+  const d = parsed.data;
+  const { user, viewer, patient } = await chartAccess(d.patientId);
+  if (!viewer) return { ok: false, message: "Só profissionais podem lançar exames." };
+  if (!patient) return { ok: false, message: "Paciente não encontrado ou fora da sua lista." };
+  if (d.date > todaySP()) return { ok: false, message: "A data do exame não pode ser futura." };
+  const data = {
+    date: new Date(`${d.date}T00:00:00Z`), type: d.type, result: d.result, conclusion: d.conclusion || null,
+    fileUrl: d.fileUrl || null, external: !!d.external,
+  };
+  let examId: string;
+  if (d.id) {
+    const exam = await db.exam.findUnique({ where: { id: d.id } });
+    if (!exam || exam.patientId !== d.patientId || exam.authorId !== user.id) return { ok: false, message: "Só quem lançou o exame pode corrigi-lo." };
+    await db.exam.update({ where: { id: exam.id }, data });
+    examId = exam.id;
+    await audit(user.id, "editar", "Exam", exam.id, { paciente: d.patientId });
+  } else {
+    const exam = await db.exam.create({
+      data: { ...data, patientId: d.patientId, professionalId: viewer.professionalId, authorId: user.id, confidential: viewer.council ? isConfidential(viewer.council) : false },
+    });
+    examId = exam.id;
+    await audit(user.id, "criar", "Exam", exam.id, { paciente: d.patientId, tipo: d.type });
+  }
+  revalidatePath(`/pacientes/${d.patientId}/prontuario`);
+  redirect(`/pacientes/${d.patientId}/prontuario?salvo=exame#e-${examId}`);
 }

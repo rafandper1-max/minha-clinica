@@ -47,6 +47,7 @@ async function limpar() {
     db.$executeRaw`SELECT set_config('minha_clinica.limpeza_demo', 'sim', true)`,
     db.clinicalAddendum.deleteMany({ where: { note: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } } }),
     db.clinicalNote.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } }),
+    db.exam.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } }),
   ]);
   // Desfaz as ligações remarcação/compensação/fechamento antes de apagar
   await db.appointment.updateMany({ where: { OR: [apptWhere, { payoutId: { in: payoutIds } }] }, data: { rescheduledFromId: null, compensatesId: null, payoutId: null } });
@@ -333,8 +334,139 @@ async function criar() {
   const pairs = await db.appointment.findMany({ where: { patientId: { in: patients.map((p) => p.id) } }, distinct: ["patientId", "professionalId"], select: { patientId: true, professionalId: true } });
   await db.careAssignment.createMany({ data: pairs, skipDuplicates: true });
 
+  const pront = await prontuarioFicticio(patients.map((p) => p.id), now);
+
   console.log(`Criados: ${patients.length} pacientes fictícios, ${pros.length} profissionais fictícios e ${count} atendimentos`);
+  console.log(`Prontuário: ${pront.notes} anotações de atendimento e ${pront.exams} exames fictícios.`);
   console.log(`(de ${addDays(firstMonday, 0)} a ${addDays(firstMonday, 34)}; lembretes para ${reminderDay}).`);
+}
+
+// ---------- Prontuário fictício: anotações dos atendimentos, diagnósticos e exames ----------
+type Caso = { diag: string; cid: string; evol: string[]; plano: string[] };
+const CASOS: Record<"fonoInfantil" | "fonoAdulto" | "audio" | "psiInfantil" | "psiAdulto", Caso[]> = {
+  fonoInfantil: [
+    { diag: "Transtorno fonológico", cid: "F80.0",
+      evol: ["Trabalhado o fonema /r/ em sílabas isoladas com apoio visual. Acertos em cerca de 60% das produções.", "Jogo de pares mínimos (rato/lato). Boa discriminação auditiva; produção ainda instável em palavras.", "Fonema /r/ em palavras: 75% de acerto. Criança participativa, mãe relatou treino em casa.", "Início do /r/ em frases curtas. Ainda substitui /r/ por /l/ na fala espontânea.", "Generalização em conversa dirigida melhorou. Introduzido o arquifonema /S/ em final de sílaba."],
+      plano: ["Manter terapia semanal; lição de casa com figuras do /r/.", "Orientada a família a modelar a fala sem corrigir de forma direta.", "Reavaliar em 3 meses."] },
+    { diag: "Atraso de linguagem expressiva", cid: "F80.1",
+      evol: ["Brincadeira simbólica com cozinha de brinquedo; ampliou enunciados de 2 para 3 palavras com modelo.", "Leitura compartilhada; nomeou 12 figuras novas. Uso espontâneo de verbos de ação.", "Narrativa com sequência de 3 cenas com ajuda. Começou a usar pronomes eu/você.", "Conversa sobre o fim de semana com perguntas abertas; respostas mais longas.", "Boa evolução do vocabulário; ainda omite artigos e preposições."],
+      plano: ["Orientar a família a expandir as falas da criança no dia a dia.", "Solicitar avaliação audiológica para descartar perda auditiva.", "Manter 2 sessões semanais."] },
+    { diag: "Gagueira do desenvolvimento", cid: "F98.5",
+      evol: ["Aplicado protocolo de fluência: 6% de sílabas gaguejadas, com bloqueios em início de frase.", "Técnicas de fala suave e início leve treinadas em leitura. Boa adesão.", "Fala espontânea com menos tensão; bloqueios mais curtos.", "Conversa com estranho (secretária) usando as técnicas com sucesso.", "Redução para 3% de sílabas gaguejadas na amostra de hoje."],
+      plano: ["Orientar escola sobre como agir nos momentos de disfluência.", "Manter terapia semanal e registrar diário de fala em casa."] },
+  ],
+  fonoAdulto: [
+    { diag: "Disfonia comportamental", cid: "R49.0",
+      evol: ["Avaliação vocal: rouquidão moderada, tempo máximo de fonação reduzido (9 s). Professora, uso vocal intenso.", "Exercícios de trato vocal semiocluído (canudo na água). Melhora imediata da qualidade vocal.", "Higiene vocal revisada; reduziu fala em sala com microfone. Rouquidão leve ao fim do dia.", "Treino de ressonância e coordenação pneumofonoarticulatória.", "Voz adaptada na maior parte do tempo; paciente percebe e corrige o abuso vocal."],
+      plano: ["Encaminhada ao otorrinolaringologista para videolaringoscopia.", "Hidratação e pausas vocais; manter exercícios 3x ao dia."] },
+    { diag: "Perda auditiva neurossensorial bilateral (adaptação de AASI)", cid: "H90.3",
+      evol: ["Anamnese audiológica: dificuldade em ambientes ruidosos e em telefone há 2 anos.", "Teste dos aparelhos auditivos (retroauriculares). Boa percepção de fala em silêncio.", "Ajuste fino: reduzido ganho em agudos por desconforto com sons da cozinha.", "Treino auditivo em ruído; paciente relata uso diário de 10 horas.", "Retorno de 30 dias: satisfeito, sem queixas de microfonia."],
+      plano: ["Retorno em 6 meses para revisão dos aparelhos.", "Orientado sobre limpeza e troca de pilhas/carregamento."] },
+  ],
+  audio: [
+    { diag: "Perda auditiva neurossensorial bilateral de grau leve a moderado", cid: "H90.3",
+      evol: ["Exames audiológicos realizados conforme solicitação médica. Paciente colaborativo.", "Devolutiva dos resultados ao paciente e familiar; explicadas opções de reabilitação."],
+      plano: ["Encaminhado ao otorrinolaringologista com os laudos.", "Indicada avaliação para aparelho auditivo."] },
+    { diag: "Perda auditiva condutiva à esquerda", cid: "H90.1",
+      evol: ["Audiometria e imitanciometria realizadas. Meatoscopia sem rolha de cera.", "Devolutiva: alteração de orelha média à esquerda."],
+      plano: ["Encaminhado ao otorrinolaringologista.", "Repetir audiometria após o tratamento."] },
+  ],
+  psiInfantil: [
+    { diag: "Transtorno de ansiedade de separação", cid: "F93.0",
+      evol: ["Sessão lúdica; criança desenhou a família e falou da hora de ir à escola.", "Trabalhada nomeação das emoções com cartões. Relatou medo de a mãe não voltar.", "Orientação aos pais sobre rotina de despedida curta e previsível.", "Criança entrou na sala sem a mãe pela primeira vez.", "Escola relata choro apenas nos primeiros minutos."],
+      plano: ["Sessões semanais; devolutiva aos pais a cada 4 sessões.", "Combinar com a escola um objeto de transição."] },
+  ],
+  psiAdulto: [
+    { diag: "Transtorno de ansiedade generalizada", cid: "F41.1",
+      evol: ["Paciente relata preocupação constante com trabalho e insônia inicial.", "Psicoeducação sobre ansiedade; registro de pensamentos automáticos como tarefa.", "Revisado o registro: pensamentos catastróficos ligados a cobranças da chefia.", "Treino de respiração diafragmática e reestruturação cognitiva.", "Refere melhora do sono; aplicou técnica em reunião difícil."],
+      plano: ["Manter psicoterapia semanal.", "Avaliar encaminhamento ao psiquiatra se a insônia persistir."] },
+    { diag: "Episódio depressivo leve", cid: "F32.0",
+      evol: ["Humor rebaixado há 3 meses após mudança de cidade; perda de interesse em atividades.", "Planejamento de atividades prazerosas na semana.", "Realizou 3 das 5 atividades combinadas; relata leve melhora do ânimo.", "Trabalhada rede de apoio; retomou contato com amigos antigos.", "Humor mais estável; planeja voltar à academia."],
+      plano: ["Manter sessões semanais e monitorar sinais de piora.", "Sem risco identificado no momento."] },
+  ],
+};
+
+const EXAMES = {
+  audiometria: (perda: "neuro" | "condutiva" | "normal") => ({
+    type: "Audiometria tonal e vocal",
+    result: {
+      neuro: "OD: limiares de 25 a 50 dB NA, piores em agudos (4-8 kHz). OE: 30 a 55 dB NA, mesma configuração. IPRF 84% OD e 80% OE.",
+      condutiva: "OD: limiares até 20 dB NA. OE: limiares aéreos de 35 a 45 dB NA com via óssea normal (gap aéreo-ósseo de 25 dB). IPRF 100% OD e 92% OE.",
+      normal: "Limiares dentro da normalidade bilateralmente (até 20 dB NA). IPRF 100% bilateral.",
+    }[perda],
+    conclusion: {
+      neuro: "Perda auditiva neurossensorial bilateral, de grau leve a moderado, configuração descendente.",
+      condutiva: "Perda auditiva condutiva de grau leve à esquerda; audição normal à direita.",
+      normal: "Audição dentro dos padrões de normalidade.",
+    }[perda],
+  }),
+  imitancio: (alterada: boolean) => ({
+    type: "Imitanciometria",
+    result: alterada ? "Curva tipo B à esquerda e tipo A à direita. Reflexos ausentes à esquerda." : "Curva tipo A bilateral. Reflexos acústicos presentes.",
+    conclusion: alterada ? "Sugestivo de alteração de orelha média à esquerda." : "Função de orelha média normal bilateral.",
+  }),
+  bera: { type: "BERA / PEATE", result: "Ondas I, III e V presentes e com latências normais bilateralmente. Limiar eletrofisiológico em 20 dBnNA.", conclusion: "Integridade da via auditiva até o tronco encefálico." },
+  pac: { type: "Processamento auditivo central", result: "Alterações em teste dicótico de dígitos (OE 78%) e em padrão de frequência (60%).", conclusion: "Transtorno do processamento auditivo nas habilidades de figura-fundo e ordenação temporal." },
+  linguagem: { type: "Avaliação de linguagem", result: "ABFW: vocabulário abaixo do esperado para a idade (68%); fonologia com processos de substituição de líquidas.", conclusion: "Compatível com o diagnóstico em acompanhamento." },
+};
+
+/** Anotações assinadas (com diagnóstico na avaliação inicial) para os atendimentos realizados e exames dos fictícios. */
+async function prontuarioFicticio(patientIds: string[], now: Date) {
+  const owner = await db.user.findFirst({ where: { role: "PROPRIETARIO" }, orderBy: { createdAt: "asc" } });
+  if (!owner) return { notes: 0, exams: 0 };
+  const appts = await db.appointment.findMany({
+    where: { patientId: { in: patientIds }, status: "REALIZADO" },
+    include: { professional: true, service: true, patient: { select: { birthDate: true } } },
+    orderBy: { startsAt: "asc" },
+  });
+  const groups = new Map<string, typeof appts>();
+  for (const a of appts) groups.set(`${a.patientId}|${a.professionalId}`, [...(groups.get(`${a.patientId}|${a.professionalId}`) ?? []), a]);
+  let notes = 0;
+  let exams = 0;
+  let g = 0;
+  for (const list of groups.values()) {
+    g++;
+    const first = list[0];
+    const pro = first.professional;
+    const child = !!first.patient.birthDate && first.patient.birthDate.getUTCFullYear() >= 2010;
+    const area: keyof typeof CASOS = /audio/i.test(pro.name) ? "audio" : pro.council === "CRP" ? (child ? "psiInfantil" : "psiAdulto") : child ? "fonoInfantil" : "fonoAdulto";
+    const caso = CASOS[area][g % CASOS[area].length];
+    const confidential = pro.council === "CRP";
+    // Em ~1 de cada 4 vínculos o último atendimento fica sem anotação, para mostrar as pendências
+    const withNote = g % 4 === 0 && list.length > 1 ? list.slice(0, -1) : list;
+    for (const [k, a] of withNote.entries()) {
+      const isFirst = k === 0;
+      const signedAt = new Date(Math.min((a.finishedAt ?? a.endsAt).getTime() + 20 * 60_000, now.getTime()));
+      await db.clinicalNote.create({
+        data: {
+          patientId: a.patientId, professionalId: a.professionalId, authorId: owner.id, appointmentId: a.id,
+          date: new Date(`${new Date(a.startsAt.getTime() - 3 * 3600_000).toISOString().slice(0, 10)}T00:00:00Z`),
+          kind: isFirst ? "AVALIACAO" : "EVOLUCAO",
+          content: isFirst ? `Avaliação inicial. ${caso.evol[0]}` : caso.evol[k % caso.evol.length],
+          diagnosis: isFirst || k % 4 === 0 ? caso.diag : null,
+          cid: isFirst || k % 4 === 0 ? caso.cid : null,
+          plan: isFirst || k % 2 === 0 ? caso.plano[k % caso.plano.length] : null,
+          confidential, signedAt,
+        },
+      });
+      notes++;
+      if (area === "audio") {
+        const perda = caso.cid === "H90.3" ? "neuro" : caso.cid === "H90.1" ? "condutiva" : "normal";
+        for (const ex of [EXAMES.audiometria(perda), EXAMES.imitancio(caso.cid === "H90.1")]) {
+          await db.exam.create({ data: { patientId: a.patientId, professionalId: a.professionalId, authorId: owner.id, appointmentId: a.id, date: new Date(`${a.startsAt.toISOString().slice(0, 10)}T00:00:00Z`), ...ex, signedAt } });
+          exams++;
+        }
+      }
+    }
+    // Exames anteriores trazidos pelo paciente (laudos externos)
+    const ext = (area === "fonoInfantil" ? [EXAMES.bera, ...(g % 2 ? [EXAMES.pac] : [EXAMES.linguagem])] : caso.cid === "H90.3" && area !== "audio" ? [EXAMES.audiometria("neuro")] : []);
+    for (const [k, ex] of ext.entries()) {
+      const d = new Date(first.startsAt.getTime() - (90 + k * 60) * 86400_000);
+      await db.exam.create({ data: { patientId: first.patientId, professionalId: null, authorId: owner.id, date: new Date(`${d.toISOString().slice(0, 10)}T00:00:00Z`), ...ex, external: true } });
+      exams++;
+    }
+  }
+  return { notes, exams };
 }
 
 (args.has("--limpar") ? limpar() : criar())

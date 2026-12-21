@@ -1,17 +1,28 @@
 /** Regras de acesso e diagnóstico atual do prontuário. */
 import { describe, expect, it } from "vitest";
-import { canAddendum, canEditNote, canSeeNote, clinicalViewer, currentDiagnoses, needsNote, normalizeCid } from "@/lib/clinical";
+import { canAddendum, canEditNote, canSeeNote, canWriteClinical, clinicalViewer, currentDiagnoses, needsNote, normalizeCid } from "@/lib/clinical";
 
-const fono = { professionalId: "fono", council: "CRFA" as const };
-const fono2 = { professionalId: "fono2", council: "CRFA" as const };
-const psi = { professionalId: "psi", council: "CRP" as const };
+const fono = { professionalId: "fono", council: "CRFA" as const, readAll: false };
+const fono2 = { professionalId: "fono2", council: "CRFA" as const, readAll: false };
+const psi = { professionalId: "psi", council: "CRP" as const, readAll: false };
+const dono = { professionalId: null, council: null, readAll: true };
 const signed = new Date("2027-01-10T12:00:00Z");
 
 describe("prontuário: acesso", () => {
-  it("só usuário com cadastro de profissional ativo usa o prontuário", () => {
-    expect(clinicalViewer({ professional: null })).toBeNull();
-    expect(clinicalViewer({ professional: { id: "x", council: "CRFA", active: false } })).toBeNull();
-    expect(clinicalViewer({ professional: { id: "x", council: "CRP", active: true } })).toEqual({ professionalId: "x", council: "CRP" });
+  it("profissional ativo usa o prontuário; proprietário lê tudo; recepção não vê", () => {
+    expect(clinicalViewer({ role: "SECRETARIA", professional: null })).toBeNull();
+    expect(clinicalViewer({ role: "FONOAUDIOLOGO", professional: { id: "x", council: "CRFA", active: false } })).toBeNull();
+    expect(clinicalViewer({ role: "PSICOLOGO", professional: { id: "x", council: "CRP", active: true } })).toEqual({ professionalId: "x", council: "CRP", readAll: false });
+    expect(clinicalViewer({ role: "PROPRIETARIO", professional: null })).toEqual(dono);
+    expect(clinicalViewer({ role: "PROPRIETARIO", professional: { id: "i", council: "CRFA", active: true } })).toEqual({ professionalId: "i", council: "CRFA", readAll: true });
+    expect(canWriteClinical(dono)).toBe(false);
+    expect(canWriteClinical(fono)).toBe(true);
+  });
+
+  it("proprietário lê todos os assinados, inclusive os sigilosos, mas não rascunhos nem edita", () => {
+    expect(canSeeNote(dono, { professionalId: "psi", confidential: true, signedAt: signed })).toBe(true);
+    expect(canSeeNote(dono, { professionalId: "fono", confidential: false, signedAt: null })).toBe(false);
+    expect(canEditNote(dono, { professionalId: "fono", confidential: false, signedAt: null })).toBe(false);
   });
 
   it("rascunho só o autor vê; assinado a equipe vê", () => {
@@ -26,7 +37,7 @@ describe("prontuário: acesso", () => {
   it("registro de psicologia é sigiloso: só psicólogos leem", () => {
     const note = { professionalId: "psi", confidential: true, signedAt: signed };
     expect(canSeeNote(fono, note)).toBe(false);
-    expect(canSeeNote({ professionalId: "psi2", council: "CRP" }, note)).toBe(true);
+    expect(canSeeNote({ professionalId: "psi2", council: "CRP", readAll: false }, note)).toBe(true);
   });
 
   it("edita só o autor, só rascunho; adendo só depois de assinado", () => {

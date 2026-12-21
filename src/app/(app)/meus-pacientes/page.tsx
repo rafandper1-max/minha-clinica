@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { clinicalViewer, currentDiagnoses, needsNote, noteWhere } from "@/lib/clinical";
+import { canWriteClinical, clinicalViewer, currentDiagnoses, needsNote, noteWhere } from "@/lib/clinical";
 import { fmtDateTime, fmtDay, todaySP } from "@/lib/format";
 import { spDateOf } from "@/lib/calendar";
 
@@ -10,7 +10,7 @@ export default async function MeusPacientes({ searchParams }: { searchParams: Pr
   const user = await requireUser("patients:read");
   const viewer = clinicalViewer(user);
   const { q, inativos } = await searchParams;
-  if (!viewer) {
+  if (!canWriteClinical(viewer)) {
     return (
       <div className="space-y-4">
         <h1 className="h1">Meus pacientes</h1>

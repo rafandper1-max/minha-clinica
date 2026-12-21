@@ -22,6 +22,7 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
   const canSchedule = can(user.role, "schedule:write");
   const canPackages = can(user.role, "packages:write");
   const viewer = clinicalViewer(user);
+  const proId = viewer?.professionalId ?? null;
   const [appts, reschedule, renewals, noNote] = await Promise.all([
     db.appointment.findMany({
       where: { startsAt: { gte: start, lt: end }, ...appointmentScope(user) },
@@ -42,10 +43,10 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
       : Promise.resolve([]),
     canPackages ? renewalQueue(today) : Promise.resolve(null),
     // Painel do profissional: atendimentos dele nos últimos 30 dias ainda sem evolução no prontuário
-    viewer
+    proId
       ? db.appointment.findMany({
           where: {
-            professionalId: viewer.professionalId, clinicalNote: null, startsAt: { gte: dayRangeSP(addDays(today, -30)).start, lt: end },
+            professionalId: proId, clinicalNote: null, startsAt: { gte: dayRangeSP(addDays(today, -30)).start, lt: end },
             OR: [{ status: "REALIZADO" }, { startedAt: { not: null }, status: { notIn: ["CANCELADO", "FALTOU", "REAGENDADO"] } }],
           },
           include: { patient: { select: { name: true } }, service: { select: { name: true } } },
@@ -75,7 +76,7 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
         ))}
       </div>
 
-      {viewer && noNote.length > 0 && (
+      {proId && noNote.length > 0 && (
         <div className="card" style={{ borderColor: "#f59e0b" }}>
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
             <h2 className="h2 mb-0">Atendimentos sem evolução no prontuário ({noNote.length})</h2>
@@ -158,7 +159,7 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
                   <td>
                     <div className="flex flex-wrap items-center gap-1">
                       {can(user.role, "attendance:update") && <AttendanceButtons appt={a} canCancel={canSchedule} />}
-                      {viewer && a.professionalId === viewer.professionalId && (
+                      {proId && a.professionalId === proId ? (
                         a.clinicalNote ? (
                           <Link className="btn-ghost" href={`/pacientes/${a.patientId}/prontuario#r-${a.clinicalNote.id}`}>{a.clinicalNote.signedAt ? "Evolução ✓" : "Evolução (rascunho)"}</Link>
                         ) : needsNote(a) ? (
@@ -166,7 +167,9 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
                         ) : (
                           <Link className="btn-ghost" href={`/pacientes/${a.patientId}/prontuario`} title="Histórico e diagnóstico do paciente">Prontuário</Link>
                         )
-                      )}
+                      ) : viewer ? (
+                        <Link className="btn-ghost" href={`/pacientes/${a.patientId}/prontuario`} title="Histórico e diagnóstico do paciente">Prontuário</Link>
+                      ) : null}
                       {canCash && due > 0 && <Link className="btn-ghost border-green-600 text-green-700" href={`/caixa#at-${a.id}`}>Receber {brl(due)}</Link>}
                       {canCash && isPrivateCharge(a) && due <= 0 && a.cashEntries.length > 0 && <span className="text-[11px] text-green-700">pago</span>}
                     </div>

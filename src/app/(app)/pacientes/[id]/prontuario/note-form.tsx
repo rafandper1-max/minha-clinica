@@ -64,7 +64,7 @@ export function NoteForm({
         </div>
       </div>
       <div>
-        <label className="label" htmlFor="content">Evolução: o que foi feito e observado na sessão *</label>
+        <label className="label" htmlFor="content">Anotações do atendimento / evolução: o que foi feito e observado *</label>
         <textarea className="input min-h-36" id="content" name="content" defaultValue={initial.content} required />
       </div>
       <div className="grid gap-3 md:grid-cols-4">
