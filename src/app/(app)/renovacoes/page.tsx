@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { SectionTabs } from "@/components/section-tabs";
+import { agendaTabs } from "@/lib/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getClient } from "@/lib/branding";
@@ -18,7 +20,7 @@ const TONE: Record<string, string> = {
 
 /** Fila de renovação de pacotes, autorizações de convênio e carteirinhas. */
 export default async function Renovacoes() {
-  await requireUser("packages:write");
+  const user = await requireUser("packages:write");
   const today = todaySP();
   const { packages, cards } = await renewalQueue(today);
   const ids = [...new Set([...packages.map((p) => p.patientId), ...cards.map((c) => c.patientId)])];
@@ -33,6 +35,7 @@ export default async function Renovacoes() {
 
   return (
     <div className="space-y-4">
+      <SectionTabs tabs={agendaTabs(user.role)} active="renovacoes" />
       <div>
         <h1 className="h1 mb-0">Renovações</h1>
         <p className="text-sm text-gray-600">

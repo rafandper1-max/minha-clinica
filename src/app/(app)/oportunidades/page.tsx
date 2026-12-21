@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { SectionTabs } from "@/components/section-tabs";
+import { agendaTabs } from "@/lib/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getClient } from "@/lib/branding";
@@ -21,7 +23,7 @@ const WD = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
  * aniversariantes, pesquisa de satisfação e de onde vêm os pacientes novos.
  */
 export default async function Oportunidades() {
-  await requireUser("growth:work");
+  const user = await requireUser("growth:work");
   const today = todaySP();
   const settings = await getGrowthSettings();
   const [slots, evals, inactive, birthdays, surveys, nps, sources, waitlist, templates, surveyLink] = await Promise.all([
@@ -85,6 +87,7 @@ export default async function Oportunidades() {
 
   return (
     <div className="space-y-4">
+      <SectionTabs tabs={agendaTabs(user.role)} active="oportunidades" />
       <div>
         <h1 className="h1 mb-0">Oportunidades</h1>
         <p className="text-sm text-gray-600">

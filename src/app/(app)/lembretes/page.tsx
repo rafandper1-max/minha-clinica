@@ -1,4 +1,6 @@
 import { confirmLinkBuilder } from "@/lib/confirm-link";
+import { SectionTabs } from "@/components/section-tabs";
+import { agendaTabs } from "@/lib/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { appointmentScope, requireUser } from "@/lib/auth";
@@ -58,6 +60,7 @@ export default async function Lembretes({ searchParams }: { searchParams: Promis
   const label = date === tomorrow ? "Lembretes de amanhã" : date === today ? "Lembretes de hoje" : "Lembretes";
   return (
     <div className="space-y-4">
+      <SectionTabs tabs={agendaTabs(user.role)} active="lembretes" />
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <h1 className="h1 mb-0">{label}</h1>

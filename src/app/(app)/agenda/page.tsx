@@ -1,4 +1,6 @@
 import { confirmLinkBuilder } from "@/lib/confirm-link";
+import { SectionTabs } from "@/components/section-tabs";
+import { agendaTabs } from "@/lib/navigation";
 import { db } from "@/lib/db";
 import { appointmentScope, patientScope, requireUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -190,5 +192,10 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
     },
     form,
   };
-  return <CalendarBoard {...props} />;
+  return (
+    <>
+      <SectionTabs tabs={agendaTabs(user.role)} active="agenda" />
+      <CalendarBoard {...props} />
+    </>
+  );
 }

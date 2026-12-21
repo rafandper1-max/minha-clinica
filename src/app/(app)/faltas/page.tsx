@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { SectionTabs } from "@/components/section-tabs";
+import { agendaTabs } from "@/lib/navigation";
 import { db } from "@/lib/db";
 import { appointmentScope, requireUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -27,6 +29,7 @@ export default async function Faltas({ searchParams }: { searchParams: Promise<{
   ];
   return (
     <div className="space-y-4">
+      <SectionTabs tabs={agendaTabs(user.role)} active="faltas" />
       <div className="flex items-center gap-3">
         <h1 className="h1 mb-0">Faltas</h1>
         <form className="flex gap-2"><input className="input w-40" type="month" name="mes" defaultValue={month} /><button className="btn-ghost">Ver</button></form>

@@ -39,8 +39,12 @@ const MATRIX: Record<Role, Capability[]> = {
   ],
   PSICOLOGO: ["patients:read", "schedule:read", "attendance:update"],
   FONOAUDIOLOGO: ["patients:read", "schedule:read", "attendance:update"],
-  FINANCEIRO: ["patients:read", "patients:read-all", "schedule:read", "absences:financial", "packages:write", "finance:read", "finance:write", "cashier:receive", "dashboard:read"],
-  AUDITORIA: ["patients:read", "patients:read-all", "schedule:read", "absences:financial", "audit:read", "finance:read", "dashboard:read"],
+  // Informações sensíveis (painel do dono, fluxo de caixa, contas, pagamento de profissionais, Receita Saúde e
+  // impacto financeiro das faltas) ficam só com PROPRIETARIO e ADMINISTRADOR (decisão do cliente, 2026-12-21).
+  // O perfil Financeiro opera o caixa da recepção e os pacotes; para devolver o financeiro completo a ele,
+  // acrescente "absences:financial", "finance:read", "finance:write" e "dashboard:read" aqui.
+  FINANCEIRO: ["patients:read", "patients:read-all", "schedule:read", "packages:write", "cashier:receive"],
+  AUDITORIA: ["patients:read", "patients:read-all", "schedule:read", "audit:read"],
 };
 
 export function can(role: Role, capability: Capability): boolean {

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { SectionTabs } from "@/components/section-tabs";
+import { financeTabs } from "@/lib/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -33,6 +35,7 @@ export default async function Caixa({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <div className="space-y-4">
+      <SectionTabs tabs={financeTabs(user.role)} active="caixa" />
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <h1 className="h1 mb-0">Caixa {isToday ? "de hoje" : `de ${d}/${m}`}</h1>
