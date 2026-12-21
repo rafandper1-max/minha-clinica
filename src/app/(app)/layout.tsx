@@ -6,6 +6,8 @@ import { navItems } from "@/lib/navigation";
 import { TopNav } from "@/components/top-nav";
 import { BrandMark } from "@/components/brand-mark";
 import { MobileMenu } from "@/components/mobile-menu";
+import { BottomNav } from "@/components/bottom-nav";
+import { InstallHint } from "@/components/install-hint";
 import { QuickSearch, type QuickAction } from "@/components/quick-search";
 import { can } from "@/lib/permissions";
 import { WhatsAppModeProvider } from "@/components/whatsapp-mode";
@@ -29,7 +31,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ];
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-gray-200 bg-white">
+      <header className="app-header sticky top-0 z-40 border-b border-gray-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-2.5">
           <Link href="/" className="flex items-center gap-2">
             <BrandMark size={26} />
@@ -52,9 +54,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           Você está usando uma senha provisória. <Link href="/conta" className="font-medium underline">Troque agora</Link>.
         </div>
       )}
-      <main className="mx-auto max-w-7xl p-3 sm:p-4">
+      <InstallHint />
+      <main className="app-main mx-auto max-w-7xl p-3 sm:p-4">
         <WhatsAppModeProvider mode={await getWhatsAppMode()}>{children}</WhatsAppModeProvider>
       </main>
+      <BottomNav items={items} canSchedule={can(user.role, "schedule:write")} />
     </div>
   );
 }

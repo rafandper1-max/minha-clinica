@@ -1,11 +1,13 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmtHM, shiftDate, viewTitle, weekday, WEEKDAY_SHORT, type CalendarView, type ColorBy, type GroupBy } from "@/lib/calendar";
 import { STATUS_LABEL } from "@/components/status";
 import { STATUS_COLOR } from "./colors";
 import { ConfirmMoveDialog, EventDialog, NewAppointmentDialog } from "./dialogs";
 import { MonthGrid } from "./month-grid";
+import { ListView } from "./list-view";
+import { NEW_APPOINTMENT_EVENT } from "@/components/bottom-nav";
 import { TimeGrid, type Column, type SlotTarget } from "./time-grid";
 import type { CalEvent, CalendarProps } from "./types";
 
@@ -32,11 +34,33 @@ export function CalendarBoard(props: CalendarProps) {
   const [newAt, setNewAt] = useState<null | { date: string; time?: string; professionalId?: string; roomId?: string }>(
     props.form?.preset ? { date: props.date } : null,
   );
+  // Botão "+" da barra de baixo do celular
+  useEffect(() => {
+    const open = () => setNewAt({ date: props.date });
+    window.addEventListener(NEW_APPOINTMENT_EVENT, open);
+    return () => window.removeEventListener(NEW_APPOINTMENT_EVENT, open);
+  }, [props.date]);
   const [move, setMove] = useState<null | { ev: CalEvent; target: SlotTarget }>(null);
   const closeNew = useCallback(() => setNewAt(null), []);
   const closeOpen = useCallback(() => setOpenId(null), []);
   const closeMove = useCallback(() => setMove(null), []);
   const opened = openId ? props.events.find((e) => e.id === openId) : undefined;
+
+  // Celular: dia e semana abrem em lista (cartões); a grade continua disponível no botão "Grade"
+  const [layout, setLayout] = useState<"grade" | "lista">("grade");
+  useEffect(() => {
+    const saved = localStorage.getItem("mc-agenda-layout");
+    if (saved === "grade" || saved === "lista") setLayout(saved);
+    else if (window.matchMedia("(max-width: 767px)").matches) setLayout("lista");
+  }, []);
+  const chooseLayout = (v: string) => {
+    const l = v === "lista" ? "lista" : "grade";
+    setLayout(l);
+    localStorage.setItem("mc-agenda-layout", l);
+  };
+  const asList = layout === "lista" && props.view !== "mes";
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount = [props.filterProf, props.filterRoom, props.showCancelled ? "1" : ""].filter(Boolean).length;
 
   const columns = buildColumns(props);
   const activeCount = props.events.filter((e) => e.status !== "CANCELADO").length;
@@ -68,20 +92,33 @@ export function CalendarBoard(props: CalendarProps) {
             onChange={(v) => go({ v: v as CalendarView })}
           />
           {props.canWrite && props.form && (
-            <button className="btn" onClick={() => setNewAt({ date: props.date })}>+ Agendar</button>
+            // No celular o "+" fica na barra de baixo
+            <span className="hidden md:inline-flex">
+              <button className="btn" onClick={() => setNewAt({ date: props.date })}>+ Agendar</button>
+            </span>
           )}
         </div>
       </div>
 
       {/* Filtros */}
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        {props.view === "dia" && (
+        {props.view !== "mes" && (
+          <Segmented value={layout} options={[["lista", "Lista"], ["grade", "Grade"]]} onChange={chooseLayout} />
+        )}
+        {props.view === "dia" && !asList && (
           <Segmented
             value={props.groupBy}
             options={[["prof", "Por profissional"], ["sala", "Por sala"]]}
             onChange={(v) => go({ por: v as GroupBy })}
           />
         )}
+        {/* Celular: filtros recolhidos para a agenda aparecer logo */}
+        <span className="md:hidden">
+          <button type="button" className="btn-ghost px-3 py-1.5 text-sm" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+            Filtros{filterCount > 0 ? ` (${filterCount})` : ""} {filtersOpen ? "▴" : "▾"}
+          </button>
+        </span>
+        <div className={`${filtersOpen ? "flex" : "hidden"} w-full flex-wrap items-center gap-2 md:flex md:w-auto`}>
         {props.professionals.length > 1 && (
           <select className="input-inline" value={props.filterProf} onChange={(e) => go({ prof: e.target.value })} aria-label="Profissional">
             <option value="">Todos os profissionais</option>
@@ -104,6 +141,7 @@ export function CalendarBoard(props: CalendarProps) {
           <input type="checkbox" checked={props.showCancelled} onChange={(e) => go({ cancelados: e.target.checked })} />
           mostrar cancelados
         </label>
+        </div>
       </div>
 
       {props.view === "mes" ? (
@@ -115,6 +153,16 @@ export function CalendarBoard(props: CalendarProps) {
           colorBy={props.colorBy}
           onDay={(d) => go({ v: "dia", data: d })}
           onOpen={(e) => setOpenId(e.id)}
+        />
+      ) : asList ? (
+        <ListView
+          days={props.days}
+          today={props.today}
+          events={props.events}
+          colorBy={props.colorBy}
+          canWrite={props.canWrite && !!props.form}
+          onOpen={(e) => setOpenId(e.id)}
+          onNew={(d) => setNewAt({ date: d })}
         />
       ) : columns.length === 0 ? (
         <div className="card py-10 text-center text-sm text-gray-500">
@@ -141,7 +189,7 @@ export function CalendarBoard(props: CalendarProps) {
         />
       )}
 
-      <Legend {...props} />
+      {!asList && <Legend {...props} />}
 
       {newAt && props.form && (
         <NewAppointmentDialog wa={props.wa} form={props.form} professionals={props.professionals} rooms={props.rooms} initial={newAt} onClose={closeNew} />
