@@ -41,6 +41,7 @@ const MATRIX: Record<Role, Capability[]> = {
   FONOAUDIOLOGO: ["patients:read", "schedule:read", "attendance:update"],
   // Informações sensíveis (painel do dono, fluxo de caixa, contas, pagamento de profissionais, Receita Saúde e
   // impacto financeiro das faltas) ficam só com PROPRIETARIO e ADMINISTRADOR (decisão do cliente, 2026-12-21).
+  // Sócio com acesso geral (inclusive prontuários e aprovação de pagamentos) = outro usuário com perfil PROPRIETARIO.
   // O perfil Financeiro opera o caixa da recepção e os pacotes; para devolver o financeiro completo a ele,
   // acrescente "absences:financial", "finance:read", "finance:write" e "dashboard:read" aqui.
   FINANCEIRO: ["patients:read", "patients:read-all", "schedule:read", "packages:write", "cashier:receive"],
