@@ -20,6 +20,7 @@ import { ORIGIN_LABEL, PACKAGE_APPTS, packageBalance, packageSituation, SITUATIO
 import { todaySP } from "@/lib/format";
 import { centsToInput } from "@/lib/money";
 import { OpenPackageButton, PackageActions } from "./packages";
+import { clinicalViewer, currentDiagnoses, noteWhere } from "@/lib/clinical";
 
 const CONTACT_LABEL = { TELEFONE: "Telefone", WHATSAPP: "WhatsApp", INSTAGRAM: "Instagram", FACEBOOK: "Facebook", EMAIL: "E-mail" };
 
@@ -65,6 +66,13 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
   const showMoney = can(user.role, "absences:financial");
   const canSchedule = can(user.role, "schedule:write");
   const canEdit = can(user.role, "patients:write");
+  const viewer = clinicalViewer(user);
+  const diagnoses = viewer
+    ? currentDiagnoses(await db.clinicalNote.findMany({
+        where: { patientId: patient.id, ...noteWhere(viewer) },
+        select: { id: true, professionalId: true, date: true, createdAt: true, diagnosis: true, cid: true, signedAt: true, professional: { select: { name: true } } },
+      }))
+    : [];
   const confirmLink = await confirmLinkBuilder();
   const wa = {
     contact: pickWhatsApp(patient.contacts, patient.guardians),
@@ -86,6 +94,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {viewer && <Link className="btn" href={`/pacientes/${patient.id}/prontuario`}>Prontuário</Link>}
           {canSchedule && patient.active && <Link className="btn" href={`/agenda?paciente=${patient.id}`}>Agendar</Link>}
           {canEdit && <Link className="btn-ghost px-3 py-1.5 text-sm" href={`/pacientes/${patient.id}/editar`}>Editar cadastro</Link>}
           {canEdit && (
@@ -108,6 +117,24 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
         <div className="rounded-md border-l-4 p-3 text-sm" style={{ borderColor: "var(--cor-destaque2)", background: "#fff7ed" }}>
           <strong>Importante:</strong> {patient.alerts}
         </div>
+      )}
+
+      {viewer && (
+        <Link href={`/pacientes/${patient.id}/prontuario#diagnostico`} className="card block hover:bg-gray-50">
+          <h2 className="h2">Diagnóstico atual</h2>
+          {diagnoses.length === 0 ? (
+            <p className="text-sm text-gray-500">Nenhum diagnóstico registrado. Abra o prontuário para registrar evolução e diagnóstico.</p>
+          ) : (
+            <ul className="space-y-1 text-sm">
+              {diagnoses.map((n) => (
+                <li key={n.id}>
+                  {n.cid && <span className="mr-1 rounded bg-sky-50 px-1 font-mono text-xs text-sky-800">{n.cid}</span>}
+                  {n.diagnosis} <span className="text-xs text-gray-500">· {n.professional.name}, {fmtDay(n.date)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Link>
       )}
 
       <div className="grid gap-4 md:grid-cols-3">

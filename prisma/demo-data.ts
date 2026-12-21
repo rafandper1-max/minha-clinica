@@ -42,6 +42,12 @@ async function limpar() {
   const pkgIds = (await db.sessionPackage.findMany({ where: { patientId: { in: pIds } }, select: { id: true } })).map((p) => p.id);
   const payoutIds = (await db.professionalPayout.findMany({ where: { professionalId: { in: proIds } }, select: { id: true } })).map((p) => p.id);
   await db.cashEntry.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }, { packageId: { in: pkgIds } }, { payoutId: { in: payoutIds } }] } });
+  // Prontuário dos fictícios: registros assinados são imutáveis no banco; a limpeza da demonstração libera só nesta transação
+  await db.$transaction([
+    db.$executeRaw`SELECT set_config('minha_clinica.limpeza_demo', 'sim', true)`,
+    db.clinicalAddendum.deleteMany({ where: { note: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } } }),
+    db.clinicalNote.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } }),
+  ]);
   // Desfaz as ligações remarcação/compensação/fechamento antes de apagar
   await db.appointment.updateMany({ where: { OR: [apptWhere, { payoutId: { in: payoutIds } }] }, data: { rescheduledFromId: null, compensatesId: null, payoutId: null } });
   await db.workLog.deleteMany({ where: { professionalId: { in: proIds } } });

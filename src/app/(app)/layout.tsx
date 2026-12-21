@@ -15,6 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/", label: "Hoje" },
     ...(can(user.role, "dashboard:read") ? [{ href: "/painel", label: "Painel" }] : []),
     { href: "/agenda", label: "Agenda" },
+    ...(user.professional?.active ? [{ href: "/meus-pacientes", label: "Meus pacientes" }] : []),
     { href: "/pacientes", label: "Pacientes" },
     ...(can(user.role, "schedule:write") ? [{ href: "/lembretes", label: "Lembretes" }] : []),
     ...(can(user.role, "cashier:receive") ? [{ href: "/caixa", label: "Caixa" }] : []),
