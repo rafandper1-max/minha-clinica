@@ -14,6 +14,8 @@ import { WhatsAppButton, type WaTemplate } from "@/components/whatsapp-button";
 import type { MessageVars } from "@/lib/whatsapp";
 import { markOutreach, markSurveySent, updateWaitlist } from "../actions/growth";
 
+export const metadata = { title: "Oportunidades" };
+
 const fmtD = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const WD = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 

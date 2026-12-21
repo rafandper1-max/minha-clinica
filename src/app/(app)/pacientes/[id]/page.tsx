@@ -24,6 +24,8 @@ import { PERIODS, PERIOD_LABEL, WEEKDAY_OPTIONS } from "@/lib/growth";
 import { addToWaitlist, updateWaitlist } from "../../actions/growth";
 import { clinicalViewer, currentDiagnoses, sharedWhere } from "@/lib/clinical";
 
+export const metadata = { title: "Ficha do paciente" };
+
 const CONTACT_LABEL = { TELEFONE: "Telefone", WHATSAPP: "WhatsApp", INSTAGRAM: "Instagram", FACEBOOK: "Facebook", EMAIL: "E-mail" };
 
 export default async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ salvo?: string }> }) {
@@ -94,7 +96,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="h1 mb-1">{patient.name}</h1>
           <p className="text-sm text-gray-500">

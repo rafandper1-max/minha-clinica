@@ -11,6 +11,8 @@ import { pickWhatsApp } from "@/lib/whatsapp";
 import { WhatsAppButton } from "@/components/whatsapp-button";
 import { markRenewalNotified } from "../actions/packages";
 
+export const metadata = { title: "Renovações" };
+
 const TONE: Record<string, string> = {
   ESGOTADO: "bg-red-50 text-red-700",
   VENCIDO: "bg-red-50 text-red-700",

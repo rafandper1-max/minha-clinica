@@ -1,4 +1,5 @@
 "use client";
+import { keepValues } from "@/lib/keep-form";
 import { useActionState } from "react";
 import { saveExam } from "../../../actions/clinical";
 import { EXAM_TYPES } from "@/lib/clinical";
@@ -9,7 +10,7 @@ export type ExamInitial = { id?: string; date: string; type?: string; result?: s
 export function ExamForm({ patientId, today, initial }: { patientId: string; today: string; initial: ExamInitial }) {
   const [state, action, pending] = useActionState(saveExam, null);
   return (
-    <form action={action} className="space-y-3">
+    <form onSubmit={keepValues(action)} className="space-y-3">
       <input type="hidden" name="patientId" value={patientId} />
       {initial.id && <input type="hidden" name="id" value={initial.id} />}
       <div className="grid gap-3 md:grid-cols-3">

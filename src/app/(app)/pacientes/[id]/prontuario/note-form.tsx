@@ -1,4 +1,5 @@
 "use client";
+import { keepValues } from "@/lib/keep-form";
 import { useActionState, useState } from "react";
 import { saveClinicalNote } from "../../../actions/clinical";
 import { KIND_LABEL } from "@/lib/clinical";
@@ -32,7 +33,7 @@ export function NoteForm({
   const [appt, setAppt] = useState(initial.appointmentId ?? "");
   const chosen = appointments.find((a) => a.id === appt);
   return (
-    <form action={action} className="space-y-3">
+    <form onSubmit={keepValues(action)} className="space-y-3">
       <input type="hidden" name="patientId" value={patientId} />
       {initial.id && <input type="hidden" name="id" value={initial.id} />}
       <div className="grid gap-3 md:grid-cols-3">

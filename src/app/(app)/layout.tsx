@@ -6,6 +6,8 @@ import { navItems } from "@/lib/navigation";
 import { TopNav } from "@/components/top-nav";
 import { BrandMark } from "@/components/brand-mark";
 import { MobileMenu } from "@/components/mobile-menu";
+import { QuickSearch, type QuickAction } from "@/components/quick-search";
+import { can } from "@/lib/permissions";
 import { WhatsAppModeProvider } from "@/components/whatsapp-mode";
 import { getWhatsAppMode } from "@/lib/settings";
 import { logout } from "../login/actions";
@@ -18,6 +20,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/conta", label: "Minha conta e segurança" },
     { href: "/celular", label: "Agenda no celular" },
   ];
+  // Atalhos da busca rápida: só o que o perfil pode usar
+  const actions: QuickAction[] = [
+    ...(can(user.role, "patients:write") ? [{ href: "/pacientes/novo", label: "Novo paciente", hint: "cadastrar" }] : []),
+    ...(can(user.role, "schedule:write") ? [{ href: "/agenda?novo=1", label: "Novo agendamento", hint: "agendar" }] : []),
+    ...items.flatMap((i) => (i.tabs && i.tabs.length > 1 ? i.tabs.map((t) => ({ href: t.href, label: t.label, hint: i.label })) : [{ href: i.href, label: i.label }])),
+    ...account,
+  ];
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 border-b border-gray-200 bg-white">
@@ -27,9 +36,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <span className="text-sm font-semibold">{c.nomeCurto}</span>
           </Link>
           <TopNav items={items} />
-          <div className="ml-auto hidden items-center gap-3 text-xs text-gray-600 md:flex">
+          <div className="ml-auto">
+            <QuickSearch actions={actions} canSearch={can(user.role, "patients:read")} />
+          </div>
+          <div className="hidden items-center gap-3 text-xs text-gray-600 md:flex">
             <Link href="/celular" className="hover:underline" title="Instalar no celular e assinar a agenda">📱 Celular</Link>
-            <Link href="/conta" className="hover:underline">{user.name} · {ROLE_LABEL[user.role]}</Link>
+            <Link href="/conta" className="max-w-[16rem] truncate hover:underline" title="Minha conta e segurança">{user.name} · {ROLE_LABEL[user.role]}</Link>
             <form action={logout}><button className="btn-ghost">Sair</button></form>
           </div>
           <MobileMenu items={items} extra={account} who={`${user.name} · ${ROLE_LABEL[user.role]}`} logout={logout} />

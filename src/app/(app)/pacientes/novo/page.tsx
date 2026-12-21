@@ -3,6 +3,8 @@ import { requireUser } from "@/lib/auth";
 import { getGrowthSettings } from "@/lib/settings";
 import { PatientForm } from "./form";
 
+export const metadata = { title: "Novo paciente" };
+
 export default async function NovoPaciente() {
   await requireUser("patients:write");
   const [providers, { sources }] = await Promise.all([db.insuranceProvider.findMany({ where: { active: true }, orderBy: { name: "asc" } }), getGrowthSettings()]);

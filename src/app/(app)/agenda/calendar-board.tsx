@@ -166,7 +166,9 @@ function buildColumns(props: CalendarProps): Column[] {
     return props.professionals
       .filter((p) => !props.filterProf || p.id === props.filterProf)
       .map((p) => ({
-        key: p.id, label: p.name, sub: p.sub, color: p.color, date: props.date, professionalId: p.id,
+        key: p.id, label: p.name, sub: p.sub, date: props.date, professionalId: p.id,
+        // A bolinha do cabeçalho segue a mesma regra de cor dos cartões e da legenda
+        color: props.colorBy === "profissional" ? p.color : props.colorBy === "especialidade" ? props.specialties.find((s) => s.name === p.sub)?.color : undefined,
         match: (e) => e.professionalId === p.id,
       }));
   }

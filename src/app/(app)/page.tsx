@@ -13,6 +13,8 @@ import { markReplyHandled } from "./actions/appointments";
 import { clinicalViewer, needsNote } from "@/lib/clinical";
 import { addDays } from "@/lib/format";
 
+export const metadata = { title: "Hoje" };
+
 export default async function Hoje({ searchParams }: { searchParams: Promise<{ negado?: string }> }) {
   const user = await requireUser();
   const { negado } = await searchParams;
@@ -54,6 +56,25 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
         })
       : Promise.resolve([]),
   ]);
+  // Dia sem atendimentos (domingo, feriado): mostra quando é o próximo dia com agenda
+  const next = appts.length
+    ? null
+    : await db.appointment.findFirst({
+        where: { startsAt: { gte: end }, status: { notIn: ["CANCELADO", "REAGENDADO"] }, ...appointmentScope(user) },
+        orderBy: { startsAt: "asc" },
+        select: { startsAt: true },
+      });
+  const nextDay = next ? spDateOf(next.startsAt) : null;
+  const nextCount = nextDay
+    ? await db.appointment.count({
+        where: { startsAt: { gte: dayRangeSP(nextDay).start, lt: dayRangeSP(nextDay).end }, status: { notIn: ["CANCELADO", "REAGENDADO"] }, ...appointmentScope(user) },
+      })
+    : 0;
+  const longDay = (d: string) => {
+    const s = new Date(`${d}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  };
+  const canNewPatient = can(user.role, "patients:write");
   const active = appts.filter((a) => a.status !== "CANCELADO" && a.status !== "REAGENDADO");
   const toReceive = active.filter((a) => isPrivateCharge(a) && a.status !== "FALTOU" && a.cashEntries.reduce((s, e) => s + e.amountCents, 0) < a.priceCents);
   const renewPending = renewals?.packages.filter((p) => !p.notifiedAt).length ?? 0;
@@ -66,7 +87,18 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
   return (
     <div className="space-y-4">
       {negado && <p className="rounded bg-amber-50 p-2 text-sm text-amber-800">Seu perfil não tem acesso àquela página.</p>}
-      <h1 className="h1 mb-0">Hoje</h1>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="h1 mb-0">Hoje</h1>
+          <p className="text-sm text-gray-500">{longDay(today)}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {canSchedule && <Link className="btn" href="/agenda?novo=1">+ Agendar</Link>}
+          {canNewPatient && <Link className="btn-ghost px-3 py-1.5 text-sm" href="/pacientes/novo">Novo paciente</Link>}
+          {can(user.role, "schedule:read") && <Link className="btn-ghost px-3 py-1.5 text-sm" href="/agenda">Ver agenda</Link>}
+          {canCash && <Link className="btn-ghost px-3 py-1.5 text-sm" href="/caixa">Caixa</Link>}
+        </div>
+      </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="card">
@@ -177,7 +209,19 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
                 </tr>
               );
             })}
-            {appts.length === 0 && <tr><td colSpan={7} className="py-6 text-center text-gray-500">Nenhum atendimento hoje.</td></tr>}
+            {appts.length === 0 && (
+              <tr>
+                <td colSpan={7} className="py-8 text-center text-gray-500">
+                  <p className="font-medium text-gray-700">Nenhum atendimento hoje.</p>
+                  {nextDay && (
+                    <p className="mt-1 text-sm">
+                      Próximo dia com agenda: {longDay(nextDay).toLowerCase()}, {nextCount} atendimento(s).{" "}
+                      <Link className="underline" href={`/agenda?data=${nextDay}`}>Abrir na agenda</Link>
+                    </p>
+                  )}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

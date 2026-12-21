@@ -14,6 +14,8 @@ import { ReceitaSaudeTab } from "./receita-saude-tab";
 import { SectionTabs } from "@/components/section-tabs";
 import { financeTabs } from "@/lib/navigation";
 
+export const metadata = { title: "Financeiro" };
+
 const TABS = [
   ["fluxo", "Fluxo de caixa"],
   ["lancamentos", "Contas a pagar e receber"],

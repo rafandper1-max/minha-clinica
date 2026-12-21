@@ -18,6 +18,8 @@ import { WhatsAppModeForm } from "./whatsapp-mode-form";
 import { getGrowthSettings, getWhatsAppMode } from "@/lib/settings";
 import { GrowthSettingsForm } from "./growth-form";
 
+export const metadata = { title: "Configurações" };
+
 const TABS = [
   ["usuarios", "Usuários e acessos"],
   ["profissionais", "Profissionais"],
@@ -107,6 +109,8 @@ async function Users({ currentId, isOwner, specOptions }: { currentId: string; i
         id: u.id,
         active: u.active,
         locked: u.role === "PROPRIETARIO" && !isOwner ? "Só o proprietário altera outro proprietário" : undefined,
+        // Sem 2FA ativo não há o que desligar; a própria senha e o próprio acesso se mudam em Minha conta
+        hide: [...(u.totpEnabledAt ? [] : ["Desligar 2FA"]), ...(u.id === currentId ? ["Nova senha", "toggle"] : [])],
         cells: k([
           <>{u.name}{u.id === currentId && <span className="ml-1 text-xs text-gray-400">(você)</span>}{u.mustChangePassword && <span className="ml-1 rounded bg-amber-50 px-1 text-[10px] text-amber-700">senha provisória</span>}{u.totpEnabledAt && <span className="ml-1 rounded bg-lime-50 px-1 text-[10px] text-lime-800" title="Verificação em duas etapas ativa">2FA</span>}</>,
           u.email,

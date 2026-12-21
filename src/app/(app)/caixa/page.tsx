@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ConfirmButton } from "@/components/confirm-button";
 import { SectionTabs } from "@/components/section-tabs";
 import { financeTabs } from "@/lib/navigation";
 import { db } from "@/lib/db";
@@ -10,6 +11,8 @@ import { cashierDay, cashierEntries, type ChargeRow } from "@/lib/cashier";
 import { totalsByMethod } from "@/lib/cashier-rules";
 import { reopenCashier, reverseReceipt } from "../actions/cashier";
 import { CloseCashierForm, ReceiveForm } from "./forms";
+
+export const metadata = { title: "Caixa do dia" };
 
 /** Caixa da recepção: check-out dos atendimentos particulares, parcelas de pacote, recibos e fechamento do dia. */
 export default async function Caixa({ searchParams }: { searchParams: Promise<{ data?: string; recebido?: string }> }) {
@@ -124,7 +127,7 @@ export default async function Caixa({ searchParams }: { searchParams: Promise<{ 
                 <td className="whitespace-nowrap text-right">
                   <Link className="btn-ghost" href={`/recibo/${e.id}`} target="_blank">Recibo</Link>
                   {!closing && (isToday || can(user.role, "finance:write")) && (
-                    <form action={reverseReceipt} className="inline"><input type="hidden" name="id" value={e.id} /><button className="btn-ghost" title="Desfaz o recebimento (fica registrado na auditoria)">Estornar</button></form>
+                    <form action={reverseReceipt} className="inline"><input type="hidden" name="id" value={e.id} /><ConfirmButton className="btn-ghost" message="Estornar este recebimento? Ele sai do caixa do dia e o estorno fica registrado na auditoria.">Estornar</ConfirmButton></form>
                   )}
                 </td>
               </tr>

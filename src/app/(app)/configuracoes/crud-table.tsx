@@ -1,4 +1,5 @@
 "use client";
+import { keepValues } from "@/lib/keep-form";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { Modal } from "../agenda/dialogs";
 import type { SetupState } from "../actions/setup";
@@ -23,6 +24,8 @@ export type Row = {
   values: Record<string, string>;
   /** Motivo para não permitir editar/desativar esta linha (ex.: proprietário). */
   locked?: string;
+  /** Botões que não fazem sentido nesta linha (rótulo de um "extra", ou "toggle" para Desativar/Reativar) */
+  hide?: string[];
 };
 
 type Extra = { label: string; confirm: string; action: (id: string) => Promise<SetupState> };
@@ -97,7 +100,7 @@ export function CrudTable(props: {
                   ) : (
                     <div className="flex gap-1">
                       <button className="btn-ghost" onClick={() => { setNotice(null); setEditing(r); }}>Editar</button>
-                      {props.extra?.map((x) => (
+                      {props.extra?.filter((x) => !r.hide?.includes(x.label)).map((x) => (
                         <button
                           key={x.label}
                           className="btn-ghost"
@@ -107,7 +110,7 @@ export function CrudTable(props: {
                           {x.label}
                         </button>
                       ))}
-                      <button
+                      {!r.hide?.includes("toggle") && <button
                         className="btn-ghost"
                         disabled={pending}
                         onClick={() =>
@@ -119,7 +122,7 @@ export function CrudTable(props: {
                         }
                       >
                         {r.active ? "Desativar" : "Reativar"}
-                      </button>
+                      </button>}
                     </div>
                   )}
                 </td>
@@ -170,7 +173,7 @@ function EditDialog(props: {
   const set = (name: string, value: string) => setVals((v) => ({ ...v, [name]: value }));
   return (
     <Modal title={props.title} onClose={props.onClose}>
-      <form action={action} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={keepValues(action)} className="grid gap-3 sm:grid-cols-2">
         {props.id && <input type="hidden" name="id" value={props.id} />}
         {props.fields.filter(visible).map((f) => (
           <div key={f.name} className={f.wide || f.type === "textarea" ? "sm:col-span-2" : ""}>

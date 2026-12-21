@@ -1,4 +1,5 @@
 "use client";
+import { keepValues } from "@/lib/keep-form";
 import { useActionState, useState } from "react";
 import { confirmTwoFactor, disableTwoFactor, newRecoveryCodesAction, type TwoFactorState } from "../actions/account";
 
@@ -26,7 +27,7 @@ export function ConfirmTwoFactor() {
     );
   }
   return (
-    <form action={action} className="flex flex-wrap items-end gap-2">
+    <form onSubmit={keepValues(action)} className="flex flex-wrap items-end gap-2">
       <label className="block">
         <span className="label">Código do aplicativo</span>
         <input className="input w-40 text-center tracking-widest" name="codigo" inputMode="numeric" maxLength={6} autoComplete="one-time-code" placeholder="000000" required />
@@ -52,7 +53,7 @@ export function ManageTwoFactor({ remaining }: { remaining: number }) {
         <button type="button" className="btn-ghost px-3 py-1.5 text-sm" onClick={() => setMode("off")}>Desativar</button>
       </div>
       {mode && !state?.ok && (
-        <form action={mode === "codes" ? codesAction : offAction} className="grid gap-2 rounded-md bg-gray-50 p-3 sm:grid-cols-3">
+        <form onSubmit={keepValues(mode === "codes" ? codesAction : offAction)} className="grid gap-2 rounded-md bg-gray-50 p-3 sm:grid-cols-3">
           <input className="input" name="senha" type="password" placeholder="Sua senha" required autoComplete="current-password" />
           <input className="input" name="codigo" inputMode="numeric" maxLength={6} placeholder="Código do app" required autoComplete="one-time-code" />
           <button className="btn justify-center" disabled={p1 || p2}>{mode === "codes" ? "Gerar códigos" : "Desativar 2FA"}</button>

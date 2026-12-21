@@ -1,5 +1,6 @@
 "use client";
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { keepValues } from "@/lib/keep-form";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Modal } from "../agenda/dialogs";
 import {
   addWorkLog, approvePayout, cancelCashEntry, cancelPayout, createPayout, payPayout, removeWorkLog, saveCashEntry, settleCashEntry,
@@ -50,7 +51,7 @@ function NewEntryDialog(props: { today: string; categories: { ENTRADA: readonly 
   useCloseOnOk(state, props.onClose);
   return (
     <Modal title="Novo lançamento" onClose={props.onClose} wide>
-      <form action={action} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={keepValues(action)} className="grid gap-3 sm:grid-cols-2">
         <div className="flex gap-4 text-sm sm:col-span-2">
           <label className="flex items-center gap-1"><input type="radio" name="type" value="SAIDA" checked={type === "SAIDA"} onChange={() => setType("SAIDA")} /> Despesa (a pagar)</label>
           <label className="flex items-center gap-1"><input type="radio" name="type" value="ENTRADA" checked={type === "ENTRADA"} onChange={() => setType("ENTRADA")} /> Receita (a receber)</label>
@@ -124,7 +125,7 @@ function SettleDialog(props: { id: string; type: "ENTRADA" | "SAIDA"; today: str
   useCloseOnOk(state, props.onClose, 700);
   return (
     <Modal title={props.type === "ENTRADA" ? "Registrar recebimento" : "Registrar pagamento"} onClose={props.onClose}>
-      <form action={action} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={keepValues(action)} className="grid gap-3 sm:grid-cols-2">
         <input type="hidden" name="id" value={props.id} />
         <div>
           <label className="label" htmlFor="st-date">Data</label>
@@ -148,8 +149,11 @@ function SettleDialog(props: { id: string; type: "ENTRADA" | "SAIDA"; today: str
 
 export function WorkLogForm(props: { professionals: { id: string; name: string }[]; today: string }) {
   const [state, action, pending] = useActionState<FinanceState, FormData>(addWorkLog, null);
+  const ref = useRef<HTMLFormElement>(null);
+  // Horas lançadas: limpa para o próximo lançamento (num erro, o que foi digitado fica)
+  useEffect(() => { if (state?.ok) ref.current?.reset(); }, [state]);
   return (
-    <form action={action} className="grid gap-2 sm:grid-cols-[1fr_9rem_6rem_1fr_auto] sm:items-end">
+    <form ref={ref} onSubmit={keepValues(action)} className="grid gap-2 sm:grid-cols-[1fr_9rem_6rem_1fr_auto] sm:items-end">
       <div>
         <label className="label" htmlFor="wl-prof">Profissional</label>
         <select className="input" id="wl-prof" name="professionalId" required>
@@ -203,7 +207,7 @@ function ClosePeriodDialog(props: { professionalId: string; name: string; from: 
   useCloseOnOk(state, props.onClose, 1500);
   return (
     <Modal title={`Fechamento de ${props.name}`} onClose={props.onClose}>
-      <form action={action} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={keepValues(action)} className="grid gap-3 sm:grid-cols-2">
         <input type="hidden" name="professionalId" value={props.professionalId} />
         <p className="rounded bg-gray-50 p-2 text-xs text-gray-600 sm:col-span-2">
           Apurado até hoje: <strong>{props.amount}</strong>. O fechamento congela o valor do período, lança a saída prevista no fluxo de caixa e fica aguardando a aprovação do proprietário.
@@ -264,7 +268,7 @@ function PayDialog(props: { id: string; today: string; onClose: () => void }) {
   useCloseOnOk(state, props.onClose, 800);
   return (
     <Modal title="Registrar pagamento ao profissional" onClose={props.onClose}>
-      <form action={action} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={keepValues(action)} className="grid gap-3 sm:grid-cols-2">
         <input type="hidden" name="id" value={props.id} />
         <div>
           <label className="label" htmlFor="pp-date">Data do pagamento</label>

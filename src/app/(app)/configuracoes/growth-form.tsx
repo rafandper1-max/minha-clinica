@@ -1,11 +1,12 @@
 "use client";
+import { keepValues } from "@/lib/keep-form";
 import { useActionState } from "react";
 import { saveGrowthSettings } from "../actions/growth";
 
 export function GrowthSettingsForm({ inactiveDays, reviewUrl, sources }: { inactiveDays: number; reviewUrl: string | null; sources: string[] }) {
   const [state, action, pending] = useActionState(saveGrowthSettings, null);
   return (
-    <form action={action} className="card max-w-3xl space-y-4">
+    <form onSubmit={keepValues(action)} className="card max-w-3xl space-y-4">
       <div>
         <h2 className="h2">Oportunidades e satisfação</h2>
         <p className="text-sm text-gray-600">Regras da tela Oportunidades, da pesquisa de satisfação e do campo &quot;Como conheceu a clínica&quot;.</p>

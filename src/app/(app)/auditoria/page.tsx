@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { brl, dayRangeSP, fmtDateTime, fmtDay } from "@/lib/format";
 
+export const metadata = { title: "Auditoria" };
+
 const ENTITY_LABEL: Record<string, string> = {
   Appointment: "Atendimento", Patient: "Paciente", User: "Usuário", Professional: "Profissional", Room: "Sala",
   Service: "Serviço", InsuranceProvider: "Convênio", Specialty: "Especialidade", Import: "Importação", MessageTemplate: "Modelo de mensagem", Setting: "Preferência",

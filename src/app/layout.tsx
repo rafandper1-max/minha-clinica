@@ -9,7 +9,7 @@ import { ServiceWorker } from "@/components/service-worker";
 export async function generateMetadata(): Promise<Metadata> {
   const c = getClient();
   return {
-    title: `${c.nomeCurto} · Minha Clínica`,
+    title: { default: `${c.nomeCurto} · Minha Clínica`, template: `%s · ${c.nomeCurto}` },
     description: `Sistema de gestão · ${c.nome}`,
     appleWebApp: { capable: true, title: c.nomeCurto, statusBarStyle: "default" },
     icons: { apple: "/pwa-icon/180" },

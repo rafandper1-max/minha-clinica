@@ -1,6 +1,8 @@
 import { requireUser } from "@/lib/auth";
 import { ImportWizard } from "./wizard";
 
+export const metadata = { title: "Importar planilha" };
+
 export default async function Importar() {
   await requireUser("data:import");
   return (

@@ -7,6 +7,8 @@ import { can } from "@/lib/permissions";
 import { absenceLabel, summarizeAbsences } from "@/lib/absences";
 import { brl, fmtDateTime, spDateTime, todaySP } from "@/lib/format";
 
+export const metadata = { title: "Faltas" };
+
 export default async function Faltas({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
   const user = await requireUser("schedule:read");
   const { mes } = await searchParams;

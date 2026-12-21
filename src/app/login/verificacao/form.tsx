@@ -1,4 +1,5 @@
 "use client";
+import { keepValues } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { verifySecondFactor } from "../actions";
@@ -7,7 +8,7 @@ export function SecondFactorForm() {
   const [error, action, pending] = useActionState(verifySecondFactor, null);
   const [recovery, setRecovery] = useState(false);
   return (
-    <form action={action} className="space-y-3">
+    <form onSubmit={keepValues(action)} className="space-y-3">
       <div>
         <label className="label" htmlFor="codigo">{recovery ? "Código de recuperação" : "Código do aplicativo"}</label>
         <input

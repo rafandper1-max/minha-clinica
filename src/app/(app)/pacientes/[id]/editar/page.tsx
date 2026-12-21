@@ -6,6 +6,8 @@ import { formatCpf } from "@/lib/cpf";
 import { PatientForm } from "../../novo/form";
 import { getGrowthSettings } from "@/lib/settings";
 
+export const metadata = { title: "Editar paciente" };
+
 const iso = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : undefined);
 
 export default async function EditarPaciente({ params }: { params: Promise<{ id: string }> }) {

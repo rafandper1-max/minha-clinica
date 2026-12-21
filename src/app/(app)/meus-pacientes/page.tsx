@@ -5,6 +5,8 @@ import { canWriteClinical, clinicalViewer, currentDiagnoses, needsNote, sharedWh
 import { fmtDateTime, fmtDay, todaySP } from "@/lib/format";
 import { spDateOf } from "@/lib/calendar";
 
+export const metadata = { title: "Meus pacientes" };
+
 /** Painel do profissional: seus pacientes, último e próximo atendimento, diagnóstico atual e evoluções pendentes. */
 export default async function MeusPacientes({ searchParams }: { searchParams: Promise<{ q?: string; inativos?: string }> }) {
   const user = await requireUser("patients:read");

@@ -8,6 +8,8 @@ import { cancelTwoFactorSetup, startTwoFactor } from "../actions/account";
 import { PasswordForm } from "./password-form";
 import { ConfirmTwoFactor, ManageTwoFactor } from "./two-factor";
 
+export const metadata = { title: "Minha conta" };
+
 export default async function Conta({ searchParams }: { searchParams: Promise<{ provisoria?: string }> }) {
   const user = await requireUser();
   const { provisoria } = await searchParams;

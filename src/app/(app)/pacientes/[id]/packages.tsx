@@ -1,4 +1,5 @@
 "use client";
+import { keepValues } from "@/lib/keep-form";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { Modal } from "../../agenda/dialogs";
 import { cancelPackage, editPackage, openPackage, type PackageState } from "../../actions/packages";
@@ -40,7 +41,7 @@ function OpenPackageDialog(props: {
   };
   return (
     <Modal title="Abrir pacote ou autorização de sessões" onClose={props.onClose} wide>
-      <form action={action} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={keepValues(action)} className="grid gap-3 sm:grid-cols-2">
         <input type="hidden" name="patientId" value={props.patientId} />
         <div className="sm:col-span-2">
           <span className="label">Origem</span>
@@ -178,7 +179,7 @@ function EditPackageDialog(props: { pkg: { id: string; sessionsTotal: number; ex
   const p = props.pkg;
   return (
     <Modal title="Ajustar pacote" onClose={props.onClose}>
-      <form action={action} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={keepValues(action)} className="grid gap-3 sm:grid-cols-2">
         <input type="hidden" name="id" value={p.id} />
         <div>
           <label className="label" htmlFor="ep-total">Sessões liberadas</label>

@@ -14,6 +14,8 @@ import { addClinicalAddendum, discardClinicalDraft, signClinicalNote } from "../
 import { NoteForm, type NoteFormInitial } from "./note-form";
 import { ExamForm, type ExamInitial } from "./exam-form";
 
+export const metadata = { title: "Prontuário" };
+
 function age(birth: Date | null, today: string): string | null {
   if (!birth) return null;
   const b = birth.toISOString().slice(0, 10);

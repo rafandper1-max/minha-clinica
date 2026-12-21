@@ -9,6 +9,7 @@ import { dayRangeSP, fmtDate, fmtDay, fmtTime, todaySP } from "@/lib/format";
 import { parseHM, spDateOf, spMinutesOf, viewRange, type CalendarView, type ColorBy, type GroupBy } from "@/lib/calendar";
 import { formatCpf } from "@/lib/cpf";
 import { pickWhatsApp } from "@/lib/whatsapp";
+import { formatPhone } from "@/lib/contacts";
 import { CalendarBoard } from "./calendar-board";
 import { PACKAGE_APPTS, packageBalance } from "@/lib/packages";
 
@@ -19,9 +20,11 @@ function packageLine(p: { sessionsTotal: number; noShowConsumes: boolean; origin
 }
 import type { CalendarProps, CalEvent } from "./types";
 
+export const metadata = { title: "Agenda" };
+
 type Search = {
   data?: string; v?: string; por?: string; cor?: string; prof?: string; sala?: string; cancelados?: string;
-  paciente?: string; compensa?: string; reagenda?: string; pacote?: string;
+  paciente?: string; compensa?: string; reagenda?: string; pacote?: string; novo?: string;
 };
 
 const pick = <T extends string>(value: string | undefined, allowed: readonly T[], fallback: T): T =>
@@ -143,8 +146,13 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
         name: p.name,
         phone: pickWhatsApp(p.contacts, p.guardians)?.phone ?? null,
         phoneTo: pickWhatsApp(p.contacts, p.guardians)?.to ?? null,
-        hint: [p.cpf && `CPF ${formatCpf(p.cpf)}`, p.birthDate && `nasc. ${fmtDay(p.birthDate)}`].filter(Boolean).join(" · "),
+        hint: [
+          pickWhatsApp(p.contacts, p.guardians)?.phone ? formatPhone(pickWhatsApp(p.contacts, p.guardians)!.phone) : null,
+          p.cpf && `CPF ${formatCpf(p.cpf)}`,
+          p.birthDate && `nasc. ${fmtDay(p.birthDate)}`,
+        ].filter(Boolean).join(" · "),
       })),
+      canCreatePatient: can(user.role, "patients:write"),
       services: services.map((s) => ({ id: s.id, name: `${s.name} · ${s.specialty.name} (${s.durationMin} min)`, durationMin: s.durationMin, specialty: s.specialty.name })),
       providers: providers.map((p) => ({ id: p.id, name: p.name })),
       packages: openPackages.flatMap((p) => {
@@ -158,8 +166,9 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
           available: b.available, total: b.total, expiresOn: expires,
         }];
       }),
+      // ?novo=1 (atalho da busca rápida e do Hoje) abre o "Novo agendamento" direto
       preset:
-        sp.paciente || refAppt
+        sp.paciente || refAppt || sp.novo
           ? {
               patientId: sp.paciente ?? refAppt?.patientId,
               professionalId: refAppt?.professionalId,

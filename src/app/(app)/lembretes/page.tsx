@@ -11,6 +11,8 @@ import { nextOpenDay, spDateOf, spMinutesOf, fmtHM, weekday } from "@/lib/calend
 import { pickWhatsApp } from "@/lib/whatsapp";
 import { ReminderList, type ReminderRow } from "./client";
 
+export const metadata = { title: "Lembretes" };
+
 const WEEKDAYS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 
 export default async function Lembretes({ searchParams }: { searchParams: Promise<{ data?: string }> }) {

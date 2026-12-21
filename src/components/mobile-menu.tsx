@@ -11,7 +11,7 @@ export function MobileMenu(props: { items: NavItem[]; extra: { href: string; lab
   useEffect(() => setOpen(false), [path]);
   const active = activeItem(props.items, path);
   return (
-    <div className="ml-auto md:hidden">
+    <div className="md:hidden">
       <button className="rounded-md border border-gray-300 px-3 py-1.5 text-lg leading-none" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? "×" : "☰"}
       </button>
