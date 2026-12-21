@@ -48,3 +48,20 @@ body {
   --tw-ring-color: var(--cor-primaria);
 }
 .panel { @apply rounded-lg border border-gray-200 bg-white; }
+
+/* ---------- Celular / app instalado ---------- */
+/* Respeita o entalhe e a barra de gestos do iPhone e do Android (viewport-fit=cover) */
+.app-header { padding-top: env(safe-area-inset-top); }
+.bottom-nav { padding-bottom: env(safe-area-inset-bottom); }
+@media (max-width: 767px) {
+  /* Espaço para a barra de baixo não cobrir o fim da página */
+  .app-main { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+  /* Com fonte menor que 16px o iPhone dá zoom ao tocar no campo */
+  .input, .input-inline, select, textarea, input[type="text"], input[type="search"], input[type="email"], input[type="tel"], input[type="date"], input[type="time"], input[type="number"], input[type="password"] { font-size: 16px; }
+  /* Botões de ação com tamanho de dedo */
+  .mobile-actions .btn-ghost { padding: .45rem .75rem; font-size: .8125rem; }
+}
+/* Toque não deixa a tela "piscar" em cinza no Android */
+a, button { -webkit-tap-highlight-color: transparent; }
+/* Painéis da agenda que sobem de baixo no celular: o botão final fica acima da barra de gestos */
+@media (max-width: 639px) { .dialog-sheet { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); } }

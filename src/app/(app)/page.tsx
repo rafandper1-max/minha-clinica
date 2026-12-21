@@ -165,66 +165,99 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
         </div>
       )}
 
-      <div className="card overflow-x-auto">
-        <table className="table">
-          <thead><tr><th>Hora</th><th>Paciente</th><th>Profissional</th><th>Sala</th><th>Status</th><th>Jornada</th><th></th></tr></thead>
-          <tbody>
-            {appts.map((a) => {
-              const due = isPrivateCharge(a) && a.status !== "FALTOU" && a.status !== "CANCELADO" && a.status !== "REAGENDADO" ? a.priceCents - a.cashEntries.reduce((s, e) => s + e.amountCents, 0) : 0;
-              const reply = a.patientReply === "REMARCAR" && a.replyHandledAt ? null : a.patientReply;
-              return (
-                <tr key={a.id}>
-                  <td>{fmtTime(a.startsAt)}</td>
-                  <td>
-                    <Link className="hover:underline" href={`/pacientes/${a.patientId}`}>{a.patient.name}</Link>
-                    {a.kind === "ENCAIXE" && <span className="ml-1 text-xs text-amber-700">encaixe</span>}
-                    {reply && <span className={`block text-[11px] ${reply === "REMARCAR" ? "font-medium text-amber-700" : "text-green-700"}`}>{REPLY_LABEL[reply]}</span>}
-                  </td>
-                  <td>{a.professional.name}</td>
-                  <td>{a.room.name}</td>
-                  <td><StatusBadge status={a.status} /></td>
-                  <td className="text-xs text-gray-500">
-                    {a.arrivedAt && <>chegou {fmtTime(a.arrivedAt)} </>}
-                    {a.startedAt && <>· iniciou {fmtTime(a.startedAt)} </>}
-                    {a.finishedAt && <>· terminou {fmtTime(a.finishedAt)}</>}
-                  </td>
-                  <td>
-                    <div className="flex flex-wrap items-center gap-1">
-                      {can(user.role, "attendance:update") && <AttendanceButtons appt={a} canCancel={canSchedule} />}
-                      {proId && a.professionalId === proId ? (
-                        a.clinicalNote ? (
-                          <Link className="btn-ghost" href={`/pacientes/${a.patientId}/prontuario#r-${a.clinicalNote.id}`}>{a.clinicalNote.signedAt ? "Evolução ✓" : "Evolução (rascunho)"}</Link>
-                        ) : needsNote(a) ? (
-                          <Link className="btn-ghost border-amber-500 text-amber-800" href={`/pacientes/${a.patientId}/prontuario?atendimento=${a.id}#novo`}>Registrar evolução</Link>
-                        ) : (
-                          <Link className="btn-ghost" href={`/pacientes/${a.patientId}/prontuario`} title="Histórico e diagnóstico do paciente">Prontuário</Link>
-                        )
-                      ) : viewer ? (
-                        <Link className="btn-ghost" href={`/pacientes/${a.patientId}/prontuario`} title="Histórico e diagnóstico do paciente">Prontuário</Link>
-                      ) : null}
-                      {canCash && due > 0 && <Link className="btn-ghost border-green-600 text-green-700" href={`/caixa#at-${a.id}`}>Receber {brl(due)}</Link>}
-                      {canCash && isPrivateCharge(a) && due <= 0 && a.cashEntries.length > 0 && <span className="text-[11px] text-green-700">pago</span>}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-            {appts.length === 0 && (
-              <tr>
-                <td colSpan={7} className="py-8 text-center text-gray-500">
-                  <p className="font-medium text-gray-700">Nenhum atendimento hoje.</p>
-                  {nextDay && (
-                    <p className="mt-1 text-sm">
-                      Próximo dia com agenda: {longDay(nextDay).toLowerCase()}, {nextCount} atendimento(s).{" "}
-                      <Link className="underline" href={`/agenda?data=${nextDay}`}>Abrir na agenda</Link>
-                    </p>
-                  )}
-                </td>
-              </tr>
+      {(() => {
+        const rows = appts.map((a) => {
+          const due = isPrivateCharge(a) && a.status !== "FALTOU" && a.status !== "CANCELADO" && a.status !== "REAGENDADO" ? a.priceCents - a.cashEntries.reduce((s, e) => s + e.amountCents, 0) : 0;
+          const reply = a.patientReply === "REMARCAR" && a.replyHandledAt ? null : a.patientReply;
+          const journey = (
+            <>
+              {a.arrivedAt && <>chegou {fmtTime(a.arrivedAt)} </>}
+              {a.startedAt && <>· iniciou {fmtTime(a.startedAt)} </>}
+              {a.finishedAt && <>· terminou {fmtTime(a.finishedAt)}</>}
+            </>
+          );
+          const patient = (
+            <>
+              <Link className="font-medium hover:underline" href={`/pacientes/${a.patientId}`}>{a.patient.name}</Link>
+              {a.kind === "ENCAIXE" && <span className="ml-1 text-xs text-amber-700">encaixe</span>}
+              {reply && <span className={`block text-[11px] ${reply === "REMARCAR" ? "font-medium text-amber-700" : "text-green-700"}`}>{REPLY_LABEL[reply]}</span>}
+            </>
+          );
+          const actions = (
+            <div className="flex flex-wrap items-center gap-1">
+              {can(user.role, "attendance:update") && <AttendanceButtons appt={a} canCancel={canSchedule} />}
+              {proId && a.professionalId === proId ? (
+                a.clinicalNote ? (
+                  <Link className="btn-ghost" href={`/pacientes/${a.patientId}/prontuario#r-${a.clinicalNote.id}`}>{a.clinicalNote.signedAt ? "Evolução ✓" : "Evolução (rascunho)"}</Link>
+                ) : needsNote(a) ? (
+                  <Link className="btn-ghost border-amber-500 text-amber-800" href={`/pacientes/${a.patientId}/prontuario?atendimento=${a.id}#novo`}>Registrar evolução</Link>
+                ) : (
+                  <Link className="btn-ghost" href={`/pacientes/${a.patientId}/prontuario`} title="Histórico e diagnóstico do paciente">Prontuário</Link>
+                )
+              ) : viewer ? (
+                <Link className="btn-ghost" href={`/pacientes/${a.patientId}/prontuario`} title="Histórico e diagnóstico do paciente">Prontuário</Link>
+              ) : null}
+              {canCash && due > 0 && <Link className="btn-ghost border-green-600 text-green-700" href={`/caixa#at-${a.id}`}>Receber {brl(due)}</Link>}
+              {canCash && isPrivateCharge(a) && due <= 0 && a.cashEntries.length > 0 && <span className="text-[11px] text-green-700">pago</span>}
+            </div>
+          );
+          return { a, journey, patient, actions };
+        });
+        const empty = (
+          <div className="py-8 text-center text-gray-500">
+            <p className="font-medium text-gray-700">Nenhum atendimento hoje.</p>
+            {nextDay && (
+              <p className="mt-1 text-sm">
+                Próximo dia com agenda: {longDay(nextDay).toLowerCase()}, {nextCount} atendimento(s).{" "}
+                <Link className="underline" href={`/agenda?data=${nextDay}`}>Abrir na agenda</Link>
+              </p>
             )}
-          </tbody>
-        </table>
-      </div>
+          </div>
+        );
+        return (
+          <>
+            {/* Celular: um cartão por atendimento, com os botões grandes o bastante para o dedo */}
+            <ul className="space-y-2 md:hidden">
+              {rows.map(({ a, journey, patient, actions }) => (
+                <li key={a.id} className="card p-3">
+                  <div className="flex items-start gap-3">
+                    <span className="w-12 shrink-0 text-base font-semibold tabular-nums">{fmtTime(a.startsAt)}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">{patient}</div>
+                        <StatusBadge status={a.status} />
+                      </div>
+                      <p className="text-xs text-gray-600">{a.professional.name} · {a.room.name}</p>
+                      {a.arrivedAt && <p className="text-[11px] text-gray-500">{journey}</p>}
+                    </div>
+                  </div>
+                  <div className="mobile-actions mt-2">{actions}</div>
+                </li>
+              ))}
+              {appts.length === 0 && <li className="card">{empty}</li>}
+            </ul>
+            <div className="card hidden overflow-x-auto md:block">
+              <table className="table">
+                <thead><tr><th>Hora</th><th>Paciente</th><th>Profissional</th><th>Sala</th><th>Status</th><th>Jornada</th><th></th></tr></thead>
+                <tbody>
+                  {rows.map(({ a, journey, patient, actions }) => (
+                    <tr key={a.id}>
+                      <td>{fmtTime(a.startsAt)}</td>
+                      <td>{patient}</td>
+                      <td>{a.professional.name}</td>
+                      <td>{a.room.name}</td>
+                      <td><StatusBadge status={a.status} /></td>
+                      <td className="text-xs text-gray-500">{journey}</td>
+                      <td>{actions}</td>
+                    </tr>
+                  ))}
+                  {appts.length === 0 && <tr><td colSpan={7}>{empty}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </>
+        );
+      })()}
     </div>
   );
 }

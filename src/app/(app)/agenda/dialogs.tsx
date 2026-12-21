@@ -23,7 +23,7 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
         role="dialog"
         aria-modal="true"
         aria-label={props.title}
-        className={`max-h-[92vh] w-full overflow-y-auto rounded-t-xl bg-white p-4 shadow-xl sm:rounded-xl ${props.wide ? "sm:max-w-2xl" : "sm:max-w-lg"}`}
+        className={`dialog-sheet max-h-[92dvh] w-full overflow-y-auto rounded-t-xl bg-white p-4 shadow-xl sm:rounded-xl ${props.wide ? "sm:max-w-2xl" : "sm:max-w-lg"}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-start justify-between gap-3">
