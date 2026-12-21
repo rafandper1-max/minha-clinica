@@ -8,7 +8,7 @@ const ENTITY_LABEL: Record<string, string> = {
   Appointment: "Atendimento", Patient: "Paciente", User: "Usuário", Professional: "Profissional", Room: "Sala",
   Service: "Serviço", InsuranceProvider: "Convênio", Specialty: "Especialidade", Import: "Importação", MessageTemplate: "Modelo de mensagem", Setting: "Preferência",
   PackagePlan: "Pacote (catálogo)", SessionPackage: "Pacote do paciente", CashEntry: "Lançamento financeiro", WorkLog: "Horas avulsas",
-  ProfessionalPayout: "Fechamento de profissional",
+  ProfessionalPayout: "Fechamento de profissional", ClinicalNote: "Registro do prontuário", Exam: "Exame",
 };
 const ACTION_LABEL: Record<string, string> = {
   criar: "criou", editar: "editou", desativar: "desativou", reativar: "reativou", visualizar: "visualizou",
@@ -20,6 +20,8 @@ const ACTION_LABEL: Record<string, string> = {
   cancelar_serie: "cancelou a série de", abrir_pacote: "abriu", cancelar_pacote: "cancelou", lancar: "lançou", receber: "registrou recebimento de",
   pagar: "registrou pagamento de", lancar_horas: "lançou", remover_horas: "removeu", gerar_fechamento: "gerou", aprovar_fechamento: "APROVOU pagamento do",
   pagar_fechamento: "pagou", cancelar_fechamento: "cancelou",
+  visualizar_prontuario: "abriu o prontuário de", registrar_rascunho: "escreveu rascunho de", registrar_assinar: "registrou e assinou",
+  editar_rascunho: "editou rascunho de", editar_assinar: "editou e assinou", assinar: "assinou", descartar_rascunho: "descartou rascunho de", adendo: "acrescentou adendo a",
   novos_codigos_recuperacao: "gerou novos códigos de recuperação", ativar_2fa: "ativou a verificação em duas etapas", desativar_2fa: "desativou a verificação em duas etapas",
 };
 const FIELD_LABEL: Record<string, string> = {
