@@ -69,6 +69,8 @@ export type CalendarProps = {
   /** Dados do formulário de novo agendamento (só para quem pode agendar). */
   form: null | {
     patients: (Opt & { hint?: string; phone?: string | null; phoneTo?: string | null })[];
+    /** Pode cadastrar paciente novo direto no agendamento (nome + WhatsApp) */
+    canCreatePatient?: boolean;
     services: (Opt & { durationMin: number; specialty: string })[];
     providers: Opt[];
     /** Pacotes/autorizações ativos com sessões livres, de todos os pacientes visíveis */

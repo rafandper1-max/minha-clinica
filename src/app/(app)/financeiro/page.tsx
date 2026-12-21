@@ -11,6 +11,10 @@ import {
   ClosePeriodButton, EntryActions, NewEntryButton, PayoutActions, RemoveWorkLog, WorkLogForm,
 } from "./forms";
 import { ReceitaSaudeTab } from "./receita-saude-tab";
+import { SectionTabs } from "@/components/section-tabs";
+import { financeTabs } from "@/lib/navigation";
+
+export const metadata = { title: "Financeiro" };
 
 const TABS = [
   ["fluxo", "Fluxo de caixa"],
@@ -32,19 +36,8 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
   const canWrite = can(user.role, "finance:write");
   return (
     <div className="space-y-4">
-      <h1 className="h1 mb-2">Financeiro</h1>
-      <nav className="flex flex-wrap gap-1 border-b border-gray-200">
-        {TABS.map(([t, label]) => (
-          <Link
-            key={t}
-            href={`/financeiro?aba=${t}`}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${t === tab ? "font-medium" : "border-transparent text-gray-600 hover:text-gray-900"}`}
-            style={t === tab ? { borderColor: "var(--cor-primaria)", color: "var(--cor-primaria)" } : undefined}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
+      <SectionTabs tabs={financeTabs(user.role)} active={tab} />
+      <h1 className="h1 mb-0">{TABS.find(([t]) => t === tab)?.[1]}</h1>
       {tab === "fluxo" && <Flow sp={sp} today={today} />}
       {tab === "lancamentos" && <Entries sp={sp} today={today} canWrite={canWrite} />}
       {tab === "receita-saude" && <ReceitaSaudeTab mes={sp.mes} today={today} />}

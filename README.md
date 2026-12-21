@@ -17,6 +17,9 @@ Primeiro cliente: Instituto de Fonoaudiologia Inayara de Carvalho Curti (Ribeir�
 - **Agendamento recorrente**: toda semana, a cada 2 ou 4 semanas, em um ou mais dias da semana, por quantidade ou até uma data; pula datas ocupadas se você quiser; cancela a série de uma vez
 - **Financeiro**: contas a pagar e a receber, fluxo de caixa mensal com saldo acumulado e previsões da agenda
 - **Pagamento de profissionais** por hora, por atendimento ou por percentual: apuração automática pelos atendimentos realizados (mais horas fora da agenda), fechamento do período com demonstrativo, provisão no fluxo de caixa e **aprovação obrigatória do proprietário** antes do pagamento ([docs/FINANCEIRO.md](docs/FINANCEIRO.md))
+- **Busca rápida** em qualquer tela (tecla `/` ou `Ctrl+K`, ou o botão Buscar no topo): acha paciente por nome, CPF, telefone ou @instagram e leva direto à ficha; também abre atalhos como Novo paciente e Novo agendamento
+- **Cadastro rápido na agenda**: paciente novo ao telefone? Digite o nome no agendamento e clique em "Cadastrar" (nome + WhatsApp); o resto da ficha fica para depois. O sistema avisa quando o telefone já está em outra ficha, para não duplicar paciente
+- **Formulários que não perdem o que foi digitado**: se o servidor recusar (CPF inválido, horário ocupado...), os campos continuam preenchidos para corrigir
 - **Lembretes de amanhã**: lista os pacientes do próximo dia de atendimento e abre um por vez com a mensagem pronta, marcando quem já recebeu e quem confirmou
 
 - Login com 7 perfis (Proprietário, Administrador, Secretária, Psicólogo, Fonoaudiólogo, Financeiro, Auditoria)

@@ -103,7 +103,8 @@ describe("dinheiro e datas", () => {
   it("só o proprietário aprova pagamento", () => {
     expect(can("PROPRIETARIO", "payouts:approve")).toBe(true);
     expect(can("ADMINISTRADOR", "payouts:approve")).toBe(false);
-    expect(can("FINANCEIRO", "finance:write")).toBe(true);
+    expect(can("FINANCEIRO", "finance:write")).toBe(false);
+    expect(can("ADMINISTRADOR", "finance:write")).toBe(true);
     expect(can("SECRETARIA", "finance:read")).toBe(false);
     expect(can("SECRETARIA", "packages:write")).toBe(true);
     expect(can("PSICOLOGO", "finance:read")).toBe(false);

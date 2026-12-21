@@ -1,9 +1,13 @@
 import Link from "next/link";
+import { SectionTabs } from "@/components/section-tabs";
+import { agendaTabs } from "@/lib/navigation";
 import { db } from "@/lib/db";
 import { appointmentScope, requireUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { absenceLabel, summarizeAbsences } from "@/lib/absences";
 import { brl, fmtDateTime, spDateTime, todaySP } from "@/lib/format";
+
+export const metadata = { title: "Faltas" };
 
 export default async function Faltas({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
   const user = await requireUser("schedule:read");
@@ -27,6 +31,7 @@ export default async function Faltas({ searchParams }: { searchParams: Promise<{
   ];
   return (
     <div className="space-y-4">
+      <SectionTabs tabs={agendaTabs(user.role)} active="faltas" />
       <div className="flex items-center gap-3">
         <h1 className="h1 mb-0">Faltas</h1>
         <form className="flex gap-2"><input className="input w-40" type="month" name="mes" defaultValue={month} /><button className="btn-ghost">Ver</button></form>

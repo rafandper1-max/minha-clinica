@@ -6,6 +6,8 @@ import { addMonths } from "@/lib/money";
 import { MONTHS, WEEKDAY_SHORT, weekday } from "@/lib/calendar";
 import { ownerDashboard } from "@/lib/dashboard";
 
+export const metadata = { title: "Painel" };
+
 function Kpi({ label, value, hint, tone, href }: { label: string; value: string; hint?: string; tone?: "red" | "green"; href?: string }) {
   const body = (
     <div className="card h-full">
@@ -42,6 +44,14 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
     d.pending.unpaid.count ? `Atendimentos realizados sem recebimento: ${d.pending.unpaid.count} (${brl(d.pending.unpaid.cents)})` : "",
   ].filter(Boolean).join("\n");
 
+  const pend = [
+    { n: d.pending.payouts.count, href: "/financeiro?aba=profissionais", text: `pagamento(s) de profissional esperando sua aprovação · ${brl(d.pending.payouts.cents)}` },
+    { n: d.pending.unpaid.count, href: "/caixa", text: `atendimento(s) realizado(s) sem recebimento · ${brl(d.pending.unpaid.cents)}` },
+    { n: d.pending.overdue.count, href: "/financeiro?aba=lancamentos", text: `conta(s) a receber vencida(s) · ${brl(d.pending.overdue.cents)}` },
+    { n: d.pending.billsSoon.count, href: "/financeiro?aba=lancamentos", text: `conta(s) a pagar até 7 dias · ${brl(d.pending.billsSoon.cents)}` },
+    { n: d.pending.renewals, href: "/renovacoes", text: "pacote(s) acabando sem aviso ao paciente" },
+    { n: d.pending.reschedule, href: "/", text: "paciente(s) pediram para remarcar pelo link" },
+  ];
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
@@ -64,14 +74,13 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
       </div>
 
       <div className="card">
-        <h2 className="h2">Precisa da sua atenção</h2>
+        <h2 className="h2">
+          Precisa da sua atenção
+          {pend.every((x) => !x.n) && <span className="ml-2 rounded-full bg-lime-100 px-2 py-0.5 text-xs font-medium text-lime-800">tudo em dia ✓</span>}
+        </h2>
         <ul className="grid gap-2 text-sm sm:grid-cols-2">
-          <Pend n={d.pending.payouts.count} href="/financeiro?aba=profissionais" text={`pagamento(s) de profissional esperando sua aprovação · ${brl(d.pending.payouts.cents)}`} />
-          <Pend n={d.pending.unpaid.count} href="/caixa" text={`atendimento(s) realizado(s) sem recebimento · ${brl(d.pending.unpaid.cents)}`} />
-          <Pend n={d.pending.overdue.count} href="/financeiro?aba=lancamentos" text={`conta(s) a receber vencida(s) · ${brl(d.pending.overdue.cents)}`} />
-          <Pend n={d.pending.billsSoon.count} href="/financeiro?aba=lancamentos" text={`conta(s) a pagar até 7 dias · ${brl(d.pending.billsSoon.cents)}`} />
-          <Pend n={d.pending.renewals} href="/renovacoes" text="pacote(s) acabando sem aviso ao paciente" />
-          <Pend n={d.pending.reschedule} href="/" text="paciente(s) pediram para remarcar pelo link" />
+          {/* o que tem pendência vem primeiro */}
+          {[...pend].sort((x, y) => Number(!x.n) - Number(!y.n)).map((x) => <Pend key={x.href + x.text} {...x} />)}
         </ul>
       </div>
 

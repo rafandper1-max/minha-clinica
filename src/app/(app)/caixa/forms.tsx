@@ -1,4 +1,5 @@
 "use client";
+import { keepValues } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { closeCashier, receiveAppointment, receiveInstallment, type CashierState } from "../actions/cashier";
@@ -17,7 +18,7 @@ export function ReceiveForm(props: { kind: "atendimento" | "parcela"; id: string
   }
   if (!open) return <button type="button" className="btn" onClick={() => setOpen(true)}>Receber</button>;
   return (
-    <form action={action} className="grid gap-2 rounded border border-gray-200 bg-gray-50 p-2 text-left sm:grid-cols-2">
+    <form onSubmit={keepValues(action)} className="grid gap-2 rounded border border-gray-200 bg-gray-50 p-2 text-left sm:grid-cols-2">
       <input type="hidden" name={props.kind === "atendimento" ? "appointmentId" : "entryId"} value={props.id} />
       {props.kind === "atendimento" && (
         <label className="text-xs">Valor (R$)<input className="input" name="amount" defaultValue={props.amount} inputMode="decimal" required /></label>
@@ -42,7 +43,7 @@ export function CloseCashierForm({ date, cashCents }: { date: string; cashCents:
   const [state, action, pending] = useActionState<CashierState, FormData>(closeCashier, null);
   if (state?.ok) return <p className="text-sm text-green-700">{state.message}</p>;
   return (
-    <form action={action} className="flex flex-wrap items-end gap-2">
+    <form onSubmit={keepValues(action)} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="date" value={date} />
       <label className="text-xs">Dinheiro contado na gaveta (R$)
         <input className="input" name="counted" inputMode="decimal" placeholder={(cashCents / 100).toFixed(2).replace(".", ",")} />

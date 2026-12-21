@@ -89,6 +89,22 @@ enum PayoutStatus {
   CANCELADO
 }
 
+// Lista de espera: paciente aguardando vaga com um profissional/turno
+enum WaitlistStatus {
+  AGUARDANDO
+  ENCAIXADO
+  DESISTIU
+}
+
+// Tipo do registro clínico (prontuário)
+enum ClinicalNoteKind {
+  EVOLUCAO
+  AVALIACAO
+  ANAMNESE
+  DEVOLUTIVA
+  ALTA
+}
+
 enum CashType {
   ENTRADA
   SAIDA
@@ -101,23 +117,26 @@ enum CashStatus {
 }
 
 model User {
-  id                 String        @id @default(cuid())
+  id                 String             @id @default(cuid())
   name               String
-  email              String        @unique
+  email              String             @unique
   passwordHash       String
   role               Role
-  active             Boolean       @default(true)
+  active             Boolean            @default(true)
   // Senha provisória (criada ou redefinida pelo administrador): pedir troca no próximo acesso
-  mustChangePassword Boolean       @default(false)
+  mustChangePassword Boolean            @default(false)
   // Link secreto da assinatura de calendário (ICS) no celular; gerar de novo invalida o antigo
-  calendarToken      String?       @unique
+  calendarToken      String?            @unique
   // Verificação em duas etapas (app autenticador): segredo cifrado, data de ativação e códigos de recuperação (hash)
   totpSecret         String?
   totpEnabledAt      DateTime?
-  recoveryCodes      String[]      @default([])
+  recoveryCodes      String[]           @default([])
   professional       Professional?
-  createdAt          DateTime      @default(now())
+  createdAt          DateTime           @default(now())
   auditLogs          AuditLog[]
+  clinicalNotes      ClinicalNote[]
+  clinicalAddenda    ClinicalAddendum[]
+  exams              Exam[]
 }
 
 model Specialty {
@@ -154,6 +173,9 @@ model Professional {
   workLogs      WorkLog[]
   payouts       ProfessionalPayout[]
   cashEntries   CashEntry[]
+  waitlist      WaitlistEntry[]
+  clinicalNotes ClinicalNote[]
+  exams         Exam[]
 }
 
 model Room {
@@ -171,6 +193,8 @@ model Service {
   kind         ServiceKind      @default(SESSAO)
   description  String?
   tussCode     String?
+  // Código NBS do serviço na NFS-e nacional: define a redução de 60% de IBS/CBS para serviços de saúde (reforma tributária)
+  nbsCode      String?
   durationMin  Int
   priceCents   Int
   specialty    Specialty        @relation(fields: [specialtyId], references: [id])
@@ -179,6 +203,7 @@ model Service {
   appointments Appointment[]
   plans        PackagePlan[]
   packages     SessionPackage[]
+  waitlist     WaitlistEntry[]
 }
 
 // Pacote vendido pela clínica (ex.: "10 sessões de fonoterapia"): modelo usado ao abrir o pacote do paciente
@@ -196,34 +221,34 @@ model PackagePlan {
 
 // Pacote ou autorização de sessões de um paciente: quantas foram liberadas, usadas, agendadas e o saldo
 model SessionPackage {
-  id             String             @id @default(cuid())
-  patient        Patient            @relation(fields: [patientId], references: [id])
-  patientId      String
-  service        Service            @relation(fields: [serviceId], references: [id])
-  serviceId      String
-  plan           PackagePlan?       @relation(fields: [planId], references: [id])
-  planId         String?
-  professional   Professional?      @relation(fields: [professionalId], references: [id])
-  professionalId String?
-  origin         PackageOrigin      @default(PARTICULAR)
-  insurance      InsuranceProvider? @relation(fields: [insuranceId], references: [id])
-  insuranceId    String?
-  authorization  String? // nº da guia/senha do convênio
-  sessionsTotal  Int
-  priceCents     Int                @default(0)
-  startsOn       DateTime           @db.Date
-  expiresOn      DateTime?          @db.Date
+  id                String             @id @default(cuid())
+  patient           Patient            @relation(fields: [patientId], references: [id])
+  patientId         String
+  service           Service            @relation(fields: [serviceId], references: [id])
+  serviceId         String
+  plan              PackagePlan?       @relation(fields: [planId], references: [id])
+  planId            String?
+  professional      Professional?      @relation(fields: [professionalId], references: [id])
+  professionalId    String?
+  origin            PackageOrigin      @default(PARTICULAR)
+  insurance         InsuranceProvider? @relation(fields: [insuranceId], references: [id])
+  insuranceId       String?
+  authorization     String? // nº da guia/senha do convênio
+  sessionsTotal     Int
+  priceCents        Int                @default(0)
+  startsOn          DateTime           @db.Date
+  expiresOn         DateTime?          @db.Date
   // Falta não compensada consome uma sessão do pacote
-  noShowConsumes Boolean            @default(true)
-  status         PackageStatus      @default(ATIVO)
-  notes          String?
+  noShowConsumes    Boolean            @default(true)
+  status            PackageStatus      @default(ATIVO)
+  notes             String?
   // Fila de renovação: quando a recepção avisou o paciente que o pacote está acabando
   renewalNotifiedAt DateTime?
   renewalNotifiedBy String?
-  createdById    String?
-  createdAt      DateTime           @default(now())
-  appointments   Appointment[]
-  cashEntries    CashEntry[]
+  createdById       String?
+  createdAt         DateTime           @default(now())
+  appointments      Appointment[]
+  cashEntries       CashEntry[]
 
   @@index([patientId])
 }
@@ -342,6 +367,12 @@ model Patient {
   active        Boolean            @default(true)
   // Código do paciente no sistema anterior (preenchido pela importação de planilhas)
   legacyCode    String?            @unique
+  // Como o paciente conheceu a clínica (lista editável em Configurações): mede o retorno de cada canal
+  source        String?
+  // Último contato ativo da recepção (retorno, pós-avaliação, aniversário): some da fila por 30 dias
+  outreachAt    DateTime?
+  outreachKind  String?
+  outreachBy    String?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
   contacts      Contact[]
@@ -351,6 +382,9 @@ model Patient {
   careTeam      CareAssignment[]
   packages      SessionPackage[]
   cashEntries   CashEntry[]
+  waitlist      WaitlistEntry[]
+  clinicalNotes ClinicalNote[]
+  exams         Exam[]
 }
 
 model Contact {
@@ -430,6 +464,11 @@ model Appointment {
   patientReplyAt    DateTime?
   // Pedido de remarcação já tratado pela recepção (some do aviso)
   replyHandledAt    DateTime?
+  // Pesquisa de satisfação (nota de 0 a 10 pelo link /a/<código>)
+  surveySentAt      DateTime?
+  npsScore          Int?
+  npsComment        String?
+  npsAt             DateTime?
   // Reagendamento: aponta para o atendimento original
   rescheduledFrom   Appointment?        @relation("Reschedule", fields: [rescheduledFromId], references: [id])
   rescheduledFromId String?             @unique
@@ -448,6 +487,9 @@ model Appointment {
   payoutId          String?
   // Recebimentos registrados no check-out
   cashEntries       CashEntry[]
+  // Evolução/registro clínico deste atendimento (um por atendimento)
+  clinicalNote      ClinicalNote?
+  exams             Exam[]
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
 
@@ -455,6 +497,104 @@ model Appointment {
   @@index([patientId, startsAt])
   @@index([packageId])
   @@index([seriesId])
+}
+
+// Lista de espera: quem quer horário (ou um horário melhor) com um profissional, em certos dias e turnos
+model WaitlistEntry {
+  id             String         @id @default(cuid())
+  patient        Patient        @relation(fields: [patientId], references: [id])
+  patientId      String
+  professional   Professional?  @relation(fields: [professionalId], references: [id])
+  professionalId String?
+  service        Service?       @relation(fields: [serviceId], references: [id])
+  serviceId      String?
+  // Turnos aceitos: MANHA, TARDE, NOITE (vazio = qualquer)
+  periods        String[]
+  // Dias da semana aceitos: 1 = segunda … 6 = sábado (vazio = qualquer)
+  weekdays       Int[]
+  notes          String?
+  status         WaitlistStatus @default(AGUARDANDO)
+  offeredAt      DateTime?
+  createdBy      String?
+  createdAt      DateTime       @default(now())
+  resolvedAt     DateTime?
+
+  @@index([status])
+}
+
+// Prontuário: registro clínico por atendimento (evolução, avaliação, diagnóstico, conduta).
+// Rascunho só o autor vê e edita; depois de assinado fica imutável (trigger no banco) e só aceita adendo.
+// Registros de psicologia (conselho CRP) são sigilosos: só psicólogos leem.
+model ClinicalNote {
+  id             String             @id @default(cuid())
+  patient        Patient            @relation(fields: [patientId], references: [id])
+  patientId      String
+  professional   Professional       @relation(fields: [professionalId], references: [id])
+  professionalId String
+  author         User               @relation(fields: [authorId], references: [id])
+  authorId       String
+  appointment    Appointment?       @relation(fields: [appointmentId], references: [id])
+  appointmentId  String?            @unique
+  date           DateTime           @db.Date
+  kind           ClinicalNoteKind   @default(EVOLUCAO)
+  // O que foi feito e observado na sessão
+  content        String
+  // Hipótese diagnóstica / diagnóstico e código CID (opcional)
+  diagnosis      String?
+  cid            String?
+  // Conduta, plano terapêutico, orientações e encaminhamentos
+  plan           String?
+  confidential   Boolean            @default(false)
+  signedAt       DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  addenda        ClinicalAddendum[]
+
+  @@index([patientId, date])
+  @@index([professionalId, date])
+}
+
+// Adendo a um registro assinado (correção ou complemento): somente inclusão
+model ClinicalAddendum {
+  id        String       @id @default(cuid())
+  note      ClinicalNote @relation(fields: [noteId], references: [id])
+  noteId    String
+  author    User         @relation(fields: [authorId], references: [id])
+  authorId  String
+  text      String
+  createdAt DateTime     @default(now())
+
+  @@index([noteId])
+}
+
+// Histórico de exames do paciente (audiometria, BERA, processamento auditivo, avaliações, laudos externos).
+// Mesmas regras de leitura do prontuário; lançado já "assinado" (signedAt) e editável só pelo autor.
+model Exam {
+  id             String        @id @default(cuid())
+  patient        Patient       @relation(fields: [patientId], references: [id])
+  patientId      String
+  // Profissional que realizou/lançou (null = laudo externo lançado pelo proprietário)
+  professional   Professional? @relation(fields: [professionalId], references: [id])
+  professionalId String?
+  author         User          @relation(fields: [authorId], references: [id])
+  authorId       String
+  appointment    Appointment?  @relation(fields: [appointmentId], references: [id])
+  appointmentId  String?
+  date           DateTime      @db.Date
+  type           String
+  // Resultado / achados e conclusão
+  result         String
+  conclusion     String?
+  // Onde está o arquivo (link do laudo ou do equipamento), opcional
+  fileUrl        String?
+  // Externo: feito fora da clínica (laudo trazido pelo paciente)
+  external       Boolean       @default(false)
+  confidential   Boolean       @default(false)
+  signedAt       DateTime?     @default(now())
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([patientId, date])
 }
 
 // Trilha de auditoria: somente inclusão (UPDATE/DELETE bloqueados por trigger no banco)

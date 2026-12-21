@@ -6,6 +6,8 @@ import { patientSearchWhere } from "@/lib/patient-search";
 import { formatPhone } from "@/lib/contacts";
 import { formatCpf } from "@/lib/cpf";
 
+export const metadata = { title: "Pacientes" };
+
 export default async function Pacientes({ searchParams }: { searchParams: Promise<{ q?: string; inativos?: string }> }) {
   const user = await requireUser("patients:read");
   const { q = "", inativos } = await searchParams;

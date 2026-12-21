@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getClient } from "@/lib/branding";
-import { can, ROLE_LABEL } from "@/lib/permissions";
+import { ROLE_LABEL } from "@/lib/permissions";
+import { navItems } from "@/lib/navigation";
+import { TopNav } from "@/components/top-nav";
 import { BrandMark } from "@/components/brand-mark";
 import { MobileMenu } from "@/components/mobile-menu";
+import { QuickSearch, type QuickAction } from "@/components/quick-search";
+import { can } from "@/lib/permissions";
 import { WhatsAppModeProvider } from "@/components/whatsapp-mode";
 import { getWhatsAppMode } from "@/lib/settings";
 import { logout } from "../login/actions";
@@ -11,21 +15,17 @@ import { logout } from "../login/actions";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const c = getClient();
-  const links = [
-    { href: "/", label: "Hoje" },
-    ...(can(user.role, "dashboard:read") ? [{ href: "/painel", label: "Painel" }] : []),
-    { href: "/agenda", label: "Agenda" },
-    { href: "/pacientes", label: "Pacientes" },
-    ...(can(user.role, "schedule:write") ? [{ href: "/lembretes", label: "Lembretes" }] : []),
-    ...(can(user.role, "cashier:receive") ? [{ href: "/caixa", label: "Caixa" }] : []),
-    ...(can(user.role, "absences:financial") || can(user.role, "schedule:write") ? [{ href: "/faltas", label: "Faltas" }] : []),
-    ...(can(user.role, "finance:read") ? [{ href: "/financeiro", label: "Financeiro" }] : []),
-    ...(can(user.role, "setup:write") ? [{ href: "/configuracoes", label: "Configurações" }] : []),
-    ...(can(user.role, "audit:read") ? [{ href: "/auditoria", label: "Auditoria" }] : []),
-  ];
+  const items = navItems({ role: user.role, professionalActive: Boolean(user.professional?.active) });
   const account = [
     { href: "/conta", label: "Minha conta e segurança" },
     { href: "/celular", label: "Agenda no celular" },
+  ];
+  // Atalhos da busca rápida: só o que o perfil pode usar
+  const actions: QuickAction[] = [
+    ...(can(user.role, "patients:write") ? [{ href: "/pacientes/novo", label: "Novo paciente", hint: "cadastrar" }] : []),
+    ...(can(user.role, "schedule:write") ? [{ href: "/agenda?novo=1", label: "Novo agendamento", hint: "agendar" }] : []),
+    ...items.flatMap((i) => (i.tabs && i.tabs.length > 1 ? i.tabs.map((t) => ({ href: t.href, label: t.label, hint: i.label })) : [{ href: i.href, label: i.label }])),
+    ...account,
   ];
   return (
     <div className="min-h-screen">
@@ -35,19 +35,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <BrandMark size={26} />
             <span className="text-sm font-semibold">{c.nomeCurto}</span>
           </Link>
-          <nav className="hidden flex-1 gap-1 text-sm md:flex">
-            {links.map((l) => (
-              <Link key={l.href} href={l.href} className="rounded px-2.5 py-1 text-gray-700 hover:bg-gray-100">
-                {l.label}
-              </Link>
-            ))}
-          </nav>
-          <div className="ml-auto hidden items-center gap-3 text-xs text-gray-600 md:flex">
+          <TopNav items={items} />
+          <div className="ml-auto">
+            <QuickSearch actions={actions} canSearch={can(user.role, "patients:read")} />
+          </div>
+          <div className="hidden items-center gap-3 text-xs text-gray-600 md:flex">
             <Link href="/celular" className="hover:underline" title="Instalar no celular e assinar a agenda">📱 Celular</Link>
-            <Link href="/conta" className="hover:underline">{user.name} · {ROLE_LABEL[user.role]}</Link>
+            <Link href="/conta" className="max-w-[16rem] truncate hover:underline" title="Minha conta e segurança">{user.name} · {ROLE_LABEL[user.role]}</Link>
             <form action={logout}><button className="btn-ghost">Sair</button></form>
           </div>
-          <MobileMenu links={[...links, ...account]} who={`${user.name} · ${ROLE_LABEL[user.role]}`} logout={logout} />
+          <MobileMenu items={items} extra={account} who={`${user.name} · ${ROLE_LABEL[user.role]}`} logout={logout} />
         </div>
       </header>
       {user.mustChangePassword && (

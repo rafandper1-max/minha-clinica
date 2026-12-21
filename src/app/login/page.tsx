@@ -2,6 +2,8 @@ import { getClient } from "@/lib/branding";
 import { LoginForm } from "./form";
 import { BrandMark } from "@/components/brand-mark";
 
+export const metadata = { title: "Entrar" };
+
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ expirou?: string }> }) {
   const c = getClient();
   const { expirou } = await searchParams;

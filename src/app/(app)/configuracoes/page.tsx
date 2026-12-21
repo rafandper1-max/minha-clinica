@@ -15,7 +15,10 @@ import { PAY_MODEL_LABEL } from "@/lib/payroll";
 import { KIND_LABEL, SCHEDULABLE_KINDS } from "@/lib/catalog";
 import { CrudTable, type FieldDef } from "./crud-table";
 import { WhatsAppModeForm } from "./whatsapp-mode-form";
-import { getWhatsAppMode } from "@/lib/settings";
+import { getGrowthSettings, getWhatsAppMode } from "@/lib/settings";
+import { GrowthSettingsForm } from "./growth-form";
+
+export const metadata = { title: "Configurações" };
 
 const TABS = [
   ["usuarios", "Usuários e acessos"],
@@ -26,6 +29,7 @@ const TABS = [
   ["convenios", "Convênios"],
   ["especialidades", "Especialidades"],
   ["mensagens", "Mensagens WhatsApp"],
+  ["oportunidades", "Oportunidades"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -65,6 +69,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       {tab === "convenios" && <Insurances />}
       {tab === "especialidades" && <Specialties />}
       {tab === "mensagens" && <Templates />}
+      {tab === "oportunidades" && <GrowthSettingsForm {...(await getGrowthSettings())} />}
     </div>
   );
 }
@@ -104,6 +109,8 @@ async function Users({ currentId, isOwner, specOptions }: { currentId: string; i
         id: u.id,
         active: u.active,
         locked: u.role === "PROPRIETARIO" && !isOwner ? "Só o proprietário altera outro proprietário" : undefined,
+        // Sem 2FA ativo não há o que desligar; a própria senha e o próprio acesso se mudam em Minha conta
+        hide: [...(u.totpEnabledAt ? [] : ["Desligar 2FA"]), ...(u.id === currentId ? ["Nova senha", "toggle"] : [])],
         cells: k([
           <>{u.name}{u.id === currentId && <span className="ml-1 text-xs text-gray-400">(você)</span>}{u.mustChangePassword && <span className="ml-1 rounded bg-amber-50 px-1 text-[10px] text-amber-700">senha provisória</span>}{u.totpEnabledAt && <span className="ml-1 rounded bg-lime-50 px-1 text-[10px] text-lime-800" title="Verificação em duas etapas ativa">2FA</span>}</>,
           u.email,
@@ -210,6 +217,7 @@ async function Services({ specOptions }: { specOptions: SpecOpts }) {
         { name: "durationMin", label: "Duração (minutos)", type: "number", required: true, showIf: { field: "kind", values: SCHEDULABLE } },
         { name: "price", label: "Preço (R$)", type: "money", required: true },
         { name: "tussCode", label: "Código TUSS", help: "Opcional; usado no faturamento de convênios." },
+        { name: "nbsCode", label: "Código NBS (nota fiscal)", help: "Código do serviço na NFS-e nacional. Confirme com o contador: é ele que garante a redução de 60% de IBS/CBS para serviços de saúde." },
         { name: "description", label: "Descrição", type: "textarea" },
       ]}
       save={saveService}
@@ -223,7 +231,7 @@ async function Services({ specOptions }: { specOptions: SpecOpts }) {
         ]),
         values: {
           name: s.name, kind: s.kind, specialtyId: s.specialtyId, durationMin: String(s.durationMin),
-          price: centsToInput(s.priceCents), tussCode: s.tussCode ?? "", description: s.description ?? "",
+          price: centsToInput(s.priceCents), tussCode: s.tussCode ?? "", nbsCode: s.nbsCode ?? "", description: s.description ?? "",
         },
       }))}
     />

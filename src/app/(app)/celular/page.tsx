@@ -6,6 +6,8 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { renewCalendarLink, revokeCalendarLink } from "../actions/account";
 import { CalendarLinks, InstallButton } from "./client";
 
+export const metadata = { title: "Agenda no celular" };
+
 export default async function Celular() {
   const user = await requireUser("schedule:read");
   const h = await headers();

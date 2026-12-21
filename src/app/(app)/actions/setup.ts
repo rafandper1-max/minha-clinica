@@ -277,6 +277,7 @@ const ServiceSchema = z
     durationMin: z.coerce.number().int().min(0).max(480).default(0),
     price,
     tussCode: optText,
+    nbsCode: optText,
     description: optText,
   })
   .refine((s) => s.kind === "PRODUTO" || s.durationMin >= 5, { message: "Duração mínima de 5 minutos (produtos não precisam de duração)" });
@@ -295,7 +296,7 @@ export async function saveService(_prev: SetupState, form: FormData): Promise<Se
   const before = await db.service.findUnique({ where: { id: sid } });
   if (!before) return { ok: false, message: "Serviço não encontrado." };
   await db.service.update({ where: { id: sid }, data });
-  await audit(admin.id, "editar", "Service", sid, changes(before, data, ["name", "kind", "specialtyId", "durationMin", "priceCents", "tussCode", "description"]));
+  await audit(admin.id, "editar", "Service", sid, changes(before, data, ["name", "kind", "specialtyId", "durationMin", "priceCents", "tussCode", "nbsCode", "description"]));
   const note = before.priceCents !== data.priceCents ? " O novo preço vale para os próximos agendamentos; os já marcados mantêm o preço original." : "";
   return done(`Alterações salvas.${note}`);
 }

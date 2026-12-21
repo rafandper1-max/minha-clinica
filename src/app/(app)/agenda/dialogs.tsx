@@ -1,4 +1,5 @@
 "use client";
+import { keepValues } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useState, useTransition } from "react";
 import { canMove, fmtHM, MONTHS, WEEKDAY_SHORT, weekday } from "@/lib/calendar";
@@ -6,6 +7,7 @@ import { StatusBadge } from "@/components/status";
 import { AttendanceButtons } from "@/components/attendance-buttons";
 import { WhatsAppButton } from "@/components/whatsapp-button";
 import { cancelSeries, rescheduleAppointment, scheduleAppointment, type ActionResult } from "../actions/appointments";
+import { quickCreatePatient } from "../actions/patients";
 import { recurringDates } from "@/lib/recurrence";
 import type { CalEvent, CalendarProps, Opt, Resource } from "./types";
 
@@ -50,6 +52,9 @@ export function NewAppointmentDialog(props: {
   onClose: () => void;
 }) {
   const preset = props.form.preset;
+  // Pacientes cadastrados aqui mesmo (cadastro rápido) entram na lista sem recarregar a agenda
+  const [created, setCreated] = useState<NonNullable<CalendarProps["form"]>["patients"]>([]);
+  const patients = useMemo(() => [...created, ...props.form.patients], [created, props.form.patients]);
   const [patientId, setPatientId] = useState(preset?.patientId ?? "");
   const [when, setWhen] = useState({ date: props.initial.date, time: props.initial.time ?? "" });
   const [roomId, setRoomId] = useState(props.initial.roomId ?? preset?.roomId ?? "");
@@ -96,18 +101,24 @@ export function NewAppointmentDialog(props: {
   const afterExpiry = pkg?.expiresOn ? dates.filter((d) => d > pkg.expiresOn!) : [];
   const dm = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
 
-  const chosenPatient = props.form.patients.find((p) => p.id === patientId);
+  const chosenPatient = patients.find((p) => p.id === patientId);
   const offer = chosenPatient && when.date && when.time && props.wa.templates.length
     ? { patient: chosenPatient, prof: props.professionals.find((p) => p.id === profId)?.name ?? "", room: props.rooms.find((r) => r.id === roomId)?.name ?? "" }
     : null;
   return (
     <Modal title="Novo agendamento" onClose={props.onClose} wide>
-      <form action={action} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={keepValues(action)} className="grid gap-3 sm:grid-cols-2">
         {preset?.label && <p className="rounded bg-amber-50 p-2 text-sm text-amber-800 sm:col-span-2">{preset.label}</p>}
         {preset?.compensatesId && <input type="hidden" name="compensatesId" value={preset.compensatesId} />}
         {preset?.rescheduledFromId && <input type="hidden" name="rescheduledFromId" value={preset.rescheduledFromId} />}
         <div className="sm:col-span-2">
-          <PatientPicker patients={props.form.patients} defaultId={preset?.patientId} onChange={(id) => { setPatientId(id); setPackageId(""); }} />
+          <PatientPicker
+            patients={patients}
+            defaultId={preset?.patientId}
+            canCreate={!!props.form.canCreatePatient}
+            onCreated={(p) => setCreated((c) => [{ id: p.id, name: p.name, phone: p.phone, phoneTo: null, hint: "cadastrado agora" }, ...c])}
+            onChange={(id) => { setPatientId(id); setPackageId(""); }}
+          />
         </div>
         {patientId && (
           <div className="sm:col-span-2">
@@ -258,11 +269,28 @@ export function NewAppointmentDialog(props: {
 }
 
 /** Busca de paciente por nome ou CPF, com lista de sugestões. */
-function PatientPicker({ patients, defaultId, onChange }: { patients: (Opt & { hint?: string })[]; defaultId?: string; onChange?: (id: string) => void }) {
+function PatientPicker({ patients, defaultId, onChange, canCreate, onCreated }: {
+  patients: (Opt & { hint?: string })[];
+  defaultId?: string;
+  onChange?: (id: string) => void;
+  canCreate?: boolean;
+  onCreated?: (p: { id: string; name: string; phone: string | null }) => void;
+}) {
   const initial = patients.find((p) => p.id === defaultId);
   const [query, setQuery] = useState(initial?.name ?? "");
   const [chosen, setChosen] = useState<string>(initial?.id ?? "");
   const [open, setOpen] = useState(false);
+  const [creating, setCreating] = useState<null | { name: string; phone: string; error?: string; existing?: { id: string; name: string } }>(null);
+  const [saving, startSaving] = useTransition();
+  const pick = (id: string, name: string) => { setChosen(id); onChange?.(id); setQuery(name); setOpen(false); setCreating(null); };
+  const create = () => {
+    if (!creating) return;
+    startSaving(async () => {
+      const r = await quickCreatePatient(creating.name, creating.phone);
+      if (r.ok) { onCreated?.(r); pick(r.id, r.name); }
+      else setCreating({ ...creating, error: r.message, existing: r.existing });
+    });
+  };
   const matches = useMemo(() => {
     const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
     const q = norm(query.trim());
@@ -286,16 +314,59 @@ function PatientPicker({ patients, defaultId, onChange }: { patients: (Opt & { h
         required
       />
       <input type="hidden" name="patientId" value={chosen} />
-      {query && !chosen && !open && <p className="mt-1 text-xs text-red-600">Escolha o paciente na lista.</p>}
-      {open && matches.length > 0 && (
-        <ul className="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-gray-200 bg-white shadow-lg">
+      {query && !chosen && !open && !creating && (
+        <p className="mt-1 text-xs text-red-600">
+          Escolha o paciente na lista.
+          {canCreate && query.trim().length >= 3 && (
+            <> Não achou? <button type="button" className="font-medium underline" onClick={() => setCreating({ name: query.trim(), phone: "" })}>Cadastrar “{query.trim()}”</button></>
+          )}
+        </p>
+      )}
+      {creating && (
+        <div className="mt-2 grid gap-2 rounded-md border border-sky-200 bg-sky-50 p-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
+          <div>
+            <label className="label" htmlFor="qp-name">Nome completo do paciente novo</label>
+            <input className="input" id="qp-name" value={creating.name} onChange={(e) => setCreating({ ...creating, name: e.target.value, error: undefined })} />
+          </div>
+          <div>
+            <label className="label" htmlFor="qp-phone">WhatsApp</label>
+            <input className="input" id="qp-phone" type="tel" inputMode="tel" placeholder="(16) 99999-9999" value={creating.phone} onChange={(e) => setCreating({ ...creating, phone: e.target.value, error: undefined })} />
+          </div>
+          <div className="flex gap-1">
+            <button type="button" className="btn" disabled={saving} onClick={create}>{saving ? "Salvando…" : "Cadastrar"}</button>
+            <button type="button" className="btn-ghost" onClick={() => setCreating(null)}>Cancelar</button>
+          </div>
+          {creating.error && (
+            <p className="text-xs text-red-700 sm:col-span-3">
+              {creating.error}
+              {creating.existing && <> <button type="button" className="font-medium underline" onClick={() => pick(creating.existing!.id, creating.existing!.name)}>Usar {creating.existing.name}</button></>}
+            </p>
+          )}
+          <p className="text-[11px] text-gray-600 sm:col-span-3">O resto da ficha (CPF, responsável, convênio, LGPD) pode ser completado depois, em Pacientes.</p>
+        </div>
+      )}
+      {open && (matches.length > 0 || (canCreate && query.trim().length >= 3)) && (
+        <ul className="absolute z-10 mt-1 flex max-h-64 w-full flex-col overflow-auto rounded-md border border-gray-200 bg-white shadow-lg">
+          {canCreate && query.trim().length >= 3 && !chosen && (
+            <li className="order-last border-t border-gray-100">
+              <button
+                type="button"
+                className="w-full px-3 py-1.5 text-left text-sm font-medium hover:bg-sky-50"
+                style={{ color: "var(--cor-primaria)" }}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => { setOpen(false); setCreating({ name: query.trim(), phone: "" }); }}
+              >
+                + Cadastrar “{query.trim()}” como paciente novo
+              </button>
+            </li>
+          )}
           {matches.map((p) => (
             <li key={p.id}>
               <button
                 type="button"
                 className="w-full px-3 py-1.5 text-left text-sm hover:bg-gray-50"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => { setChosen(p.id); onChange?.(p.id); setQuery(p.name); setOpen(false); }}
+                onClick={() => pick(p.id, p.name)}
               >
                 {p.name}
                 {p.hint && <span className="ml-2 text-xs text-gray-500">{p.hint}</span>}

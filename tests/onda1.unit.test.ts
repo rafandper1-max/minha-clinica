@@ -78,10 +78,11 @@ describe("caixa", () => {
     expect(brlExtenso(120000)).toBe("mil e duzentos reais");
     expect(brlExtenso(254590)).toBe("dois mil quinhentos e quarenta e cinco reais e noventa centavos");
   });
-  it("secretária recebe no caixa mas não vê o painel; financeiro vê os dois", () => {
+  it("secretária recebe no caixa mas não vê o painel; só dono e administrador veem o painel", () => {
     expect(can("SECRETARIA", "cashier:receive")).toBe(true);
     expect(can("SECRETARIA", "dashboard:read")).toBe(false);
-    expect(can("FINANCEIRO", "dashboard:read")).toBe(true);
+    expect(can("FINANCEIRO", "dashboard:read")).toBe(false);
+    expect(can("ADMINISTRADOR", "dashboard:read")).toBe(true);
     expect(can("FONOAUDIOLOGO", "cashier:receive")).toBe(false);
   });
 });
