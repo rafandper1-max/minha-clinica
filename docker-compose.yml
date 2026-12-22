@@ -41,6 +41,12 @@ services:
       SESSION_SECRET: ${SESSION_SECRET}
       CLIENTE: ${CLIENTE}
       COOKIE_SECURE: ${COOKIE_SECURE:-1}
+      # Mensagens automáticas de WhatsApp (docs/WHATSAPP-AUTOMATICO.md); vazias = só modo teste
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_ID: ${WHATSAPP_PHONE_ID:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+      CRON_SECRET: ${CRON_SECRET:-${SESSION_SECRET}}
     volumes:
       - ./clientes:/app/clientes:ro
     depends_on:
@@ -48,6 +54,17 @@ services:
       migrate: { condition: service_completed_successfully }
     ports:
       - "127.0.0.1:${PORTA_APP:-3000}:3000"
+
+  # Chama a fila de mensagens automáticas a cada minuto (na Vercel, quem faz isso é o cron do vercel.json)
+  tarefas:
+    image: minha-clinica:${VERSAO:-local}
+    restart: unless-stopped
+    environment:
+      CRON_SECRET: ${CRON_SECRET:-${SESSION_SECRET}}
+    command: ["sh", "-c", "while true; do curl -s -m 55 -o /dev/null -H \"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/tarefas/mensagens; sleep 60; done"]
+    healthcheck: { disable: true }
+    depends_on:
+      app: { condition: service_healthy }
 
   # HTTPS automático (Let's Encrypt) quando DOMINIO é um domínio real
   proxy:

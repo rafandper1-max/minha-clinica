@@ -55,6 +55,7 @@ tests/                         testes automáticos
 | [docs/PUBLICACAO.md](docs/PUBLICACAO.md) | **Recomendado:** publicar na nuvem (Vercel + Neon, São Paulo), sem servidor |
 | [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md) | Instalar em um servidor, do zero |
 | [docs/NOVO-CLIENTE.md](docs/NOVO-CLIENTE.md) | Replicar para um novo cliente |
+| [docs/WHATSAPP-AUTOMATICO.md](docs/WHATSAPP-AUTOMATICO.md) | Ligar as confirmações e avisos automáticos pela Meta |
 | [docs/OPERACAO.md](docs/OPERACAO.md) | Backup, restauração, atualização, usuários |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Melhorias das próximas fases |
 | [docs/DESENVOLVIMENTO.md](docs/DESENVOLVIMENTO.md) | Rodar e testar localmente |

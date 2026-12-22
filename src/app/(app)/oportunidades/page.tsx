@@ -8,11 +8,11 @@ import { brl, fmtDateTime, todaySP } from "@/lib/format";
 import { fmtHM } from "@/lib/calendar";
 import { getGrowthSettings } from "@/lib/settings";
 import { surveyLinkBuilder } from "@/lib/confirm-link";
-import { PERIOD_LABEL, WEEKDAY_OPTIONS } from "@/lib/growth";
-import { evaluationsWithoutTreatment, freedSlots, inactivePatients, npsResults, sourceReport, surveyQueue, upcomingBirthdays, type ReturnItem } from "@/lib/growth-queue";
+import { PERIOD_LABEL, PRIORITY_LABEL, WEEKDAY_OPTIONS } from "@/lib/growth";
+import { evaluationsWithoutTreatment, freedSlots, inactivePatients, npsResults, rankedWaitlist, sourceReport, surveyQueue, upcomingBirthdays, type ReturnItem } from "@/lib/growth-queue";
 import { WhatsAppButton, type WaTemplate } from "@/components/whatsapp-button";
 import type { MessageVars } from "@/lib/whatsapp";
-import { markOutreach, markSurveySent, updateWaitlist } from "../actions/growth";
+import { markOutreach, markSurveySent, setWaitlistPriority, updateWaitlist } from "../actions/growth";
 
 export const metadata = { title: "Oportunidades" };
 
@@ -36,11 +36,7 @@ export default async function Oportunidades() {
     surveyQueue(),
     npsResults(90),
     sourceReport(365),
-    db.waitlistEntry.findMany({
-      where: { status: "AGUARDANDO" },
-      orderBy: { createdAt: "asc" },
-      include: { patient: { select: { id: true, name: true } }, professional: { select: { name: true } }, service: { select: { name: true } } },
-    }),
+    rankedWaitlist(),
     db.messageTemplate.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     surveyLinkBuilder(),
   ]);
@@ -120,6 +116,7 @@ export default async function Oportunidades() {
                     {s.candidates.map((c) => (
                       <li key={c.entryId} className="flex flex-wrap items-center gap-2">
                         <Link className="text-sm hover:underline" href={`/pacientes/${c.patientId}`}>{c.patientName}</Link>
+                        {c.reasons.length > 0 && <span className="text-xs text-sky-700">{c.reasons.join(", ")}</span>}
                         {c.notes && <span className="text-xs text-gray-500">{c.notes}</span>}
                         {tpls.length > 0 && (
                           <WhatsAppButton patientId={c.patientId} phone={c.whatsapp?.phone ?? null} to={c.whatsapp?.to} templates={tpls} suggested={has("encaixe")}
@@ -155,9 +152,9 @@ export default async function Oportunidades() {
 
       <section id="espera" className="card overflow-x-auto">
         <h2 className="h2">Lista de espera</h2>
-        <p className="mb-2 text-xs text-gray-600">Inclua pela ficha do paciente (botão &quot;Lista de espera&quot;). Quem espera há mais tempo aparece primeiro.</p>
+        <p className="mb-2 text-xs text-gray-600">Inclua pela ficha do paciente (botão &quot;Lista de espera&quot;). A ordem segue os critérios de Configurações › Oportunidades; no empate, vale quem entrou antes.</p>
         <table className="table">
-          <thead><tr><th>Paciente</th><th>Quer</th><th>Dias e turnos</th><th>Desde</th><th></th></tr></thead>
+          <thead><tr><th>Paciente</th><th>Quer</th><th>Dias e turnos</th><th>Prioridade</th><th>Desde</th><th></th></tr></thead>
           <tbody>
             {waitlist.map((w) => (
               <tr key={w.id}>
@@ -165,6 +162,16 @@ export default async function Oportunidades() {
                 <td className="text-xs">{w.professional?.name ?? "Qualquer profissional"}{w.service ? ` · ${w.service.name}` : ""}</td>
                 <td className="text-xs">
                   {w.weekdays.length ? w.weekdays.map((d) => WEEKDAY_OPTIONS.find(([n]) => n === d)?.[1]).join(", ") : "qualquer dia"} · {w.periods.length ? w.periods.map((p) => PERIOD_LABEL[p]).join(", ") : "qualquer turno"}
+                </td>
+                <td className="text-xs">
+                  <form action={setWaitlistPriority} className="flex items-center gap-1">
+                    <input type="hidden" name="id" value={w.id} />
+                    <select key={w.priority} className="input input-inline" name="priority" defaultValue={w.priority} aria-label={`Prioridade de ${w.patient.name}`}>
+                      {PRIORITY_LABEL.map((l, i) => <option key={l} value={i}>{l}</option>)}
+                    </select>
+                    <button className="btn-ghost">Mudar</button>
+                  </form>
+                  <span className="text-gray-500">{w.score} pontos{w.reasons.length ? `: ${w.reasons.join(", ")}` : ""}</span>
                 </td>
                 <td className="text-xs text-gray-600">{fmtDateTime(w.createdAt)}{w.offeredAt && <span className="block text-sky-700">oferecido {fmtDateTime(w.offeredAt)}</span>}</td>
                 <td className="whitespace-nowrap text-right">
@@ -175,7 +182,7 @@ export default async function Oportunidades() {
                 </td>
               </tr>
             ))}
-            {waitlist.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-gray-500">Ninguém na lista de espera.</td></tr>}
+            {waitlist.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-gray-500">Ninguém na lista de espera.</td></tr>}
           </tbody>
         </table>
       </section>

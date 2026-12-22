@@ -50,6 +50,7 @@ Cadastre estas variáveis. Marque só o ambiente **Production**.
 | `PROPRIETARIO_EMAIL` | e-mail real do proprietário, que será o login |
 | `SENHA_INICIAL_PROPRIETARIO` | uma senha provisória que **você** escolhe (mínimo 10 caracteres). O sistema obriga a trocar no primeiro acesso. |
 | `APP_URL` | opcional: o endereço público do sistema, ex.: `https://sistema.inayaracurti.com.br`. Usado no link de confirmação que vai no WhatsApp. Sem ele, o sistema usa o endereço pelo qual a recepção está acessando. |
+| `CRON_SECRET` e `WHATSAPP_*` | opcionais: só para as mensagens automáticas de WhatsApp. Veja [WHATSAPP-AUTOMATICO.md](WHATSAPP-AUTOMATICO.md). |
 
 Para gerar o `SESSION_SECRET` no Windows, abra o **PowerShell** e cole:
 

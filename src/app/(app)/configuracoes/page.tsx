@@ -15,8 +15,14 @@ import { PAY_MODEL_LABEL } from "@/lib/payroll";
 import { KIND_LABEL, SCHEDULABLE_KINDS } from "@/lib/catalog";
 import { CrudTable, type FieldDef } from "./crud-table";
 import { WhatsAppModeForm } from "./whatsapp-mode-form";
-import { getGrowthSettings, getWhatsAppMode } from "@/lib/settings";
+import { getGrowthSettings, getWaitlistRules, getWhatsAppMode } from "@/lib/settings";
 import { GrowthSettingsForm } from "./growth-form";
+import { WaitlistRulesForm } from "./waitlist-form";
+import { AutoMessagesForm } from "./auto-messages-form";
+import { getAutoSettings } from "@/lib/messaging/settings";
+import { missingConfig } from "@/lib/messaging/cloud-api";
+import { META_TEMPLATES } from "@/lib/messaging/policy";
+import { formatPhone } from "@/lib/contacts";
 
 export const metadata = { title: "Configurações" };
 
@@ -69,7 +75,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       {tab === "convenios" && <Insurances />}
       {tab === "especialidades" && <Specialties />}
       {tab === "mensagens" && <Templates />}
-      {tab === "oportunidades" && <GrowthSettingsForm {...(await getGrowthSettings())} />}
+      {tab === "oportunidades" && <div className="space-y-4"><GrowthSettingsForm {...(await getGrowthSettings())} /><WaitlistRulesForm rules={await getWaitlistRules()} /></div>}
     </div>
   );
 }
@@ -142,6 +148,7 @@ async function Professionals({ specOptions }: { specOptions: SpecOpts }) {
         { name: "councilNumber", label: "Número do conselho", required: true },
         { name: "specialtyId", label: "Especialidade", type: "select", options: specOptions, required: true },
         { name: "color", label: "Cor na agenda", type: "color" },
+        { name: "phone", label: "WhatsApp do profissional", placeholder: "(16) 99999-1234", help: "Recebe o aviso automático quando o paciente chega." },
         {
           name: "payModel", label: "Como é pago", type: "select", required: true,
           options: Object.entries(PAY_MODEL_LABEL).map(([value, label]) => ({ value, label })),
@@ -170,7 +177,7 @@ async function Professionals({ specOptions }: { specOptions: SpecOpts }) {
           p.user ? p.user.email : "—",
         ]),
         values: {
-          name: p.name, council: p.council, councilNumber: p.councilNumber, specialtyId: p.specialtyId, color: p.color,
+          name: p.name, council: p.council, councilNumber: p.councilNumber, specialtyId: p.specialtyId, color: p.color, phone: p.phone ? formatPhone(p.phone) : "",
           payModel: p.payModel, payRate: centsToInput(p.payRateCents), payPercent: p.payPercent != null ? String(p.payPercent) : "",
           payNoShow: p.payNoShow ? "sim" : "nao", pixKey: p.pixKey ?? "", payNotes: p.payNotes ?? "",
         },
@@ -320,13 +327,14 @@ async function Specialties() {
 }
 
 async function Templates() {
-  const [templates, mode] = await Promise.all([db.messageTemplate.findMany({ orderBy: { name: "asc" } }), getWhatsAppMode()]);
+  const [templates, mode, auto] = await Promise.all([db.messageTemplate.findMany({ orderBy: { name: "asc" } }), getWhatsAppMode(), getAutoSettings()]);
   return (
     <div className="space-y-4">
+    <AutoMessagesForm settings={auto} missing={missingConfig()} templates={Object.entries(META_TEMPLATES).map(([name, t]) => ({ name, body: t.body, footer: t.footer ?? null, buttons: t.buttons.map((b) => b.label) }))} />
     <WhatsAppModeForm mode={mode} />
     <CrudTable
-      title="Mensagens de WhatsApp"
-      description="Textos prontos usados no botão WhatsApp da agenda e da ficha. O sistema abre o WhatsApp de quem clicou com a mensagem preenchida; a pessoa confere e envia. Nada é enviado automaticamente."
+      title="Mensagens enviadas pela recepção"
+      description="Textos prontos usados no botão WhatsApp da agenda e da ficha. O sistema abre o WhatsApp de quem clicou com a mensagem preenchida; a pessoa confere e envia."
       noun="modelo"
       createLabel="+ Novo modelo"
       columns={["Modelo", "Texto"]}

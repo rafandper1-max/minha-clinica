@@ -20,7 +20,7 @@ import { ORIGIN_LABEL, PACKAGE_APPTS, packageBalance, packageSituation, SITUATIO
 import { todaySP } from "@/lib/format";
 import { centsToInput } from "@/lib/money";
 import { OpenPackageButton, PackageActions } from "./packages";
-import { PERIODS, PERIOD_LABEL, WEEKDAY_OPTIONS } from "@/lib/growth";
+import { PRIORITY_LABEL, PERIODS, PERIOD_LABEL, WEEKDAY_OPTIONS } from "@/lib/growth";
 import { addToWaitlist, updateWaitlist } from "../../actions/growth";
 import { clinicalViewer, currentDiagnoses, sharedWhere } from "@/lib/clinical";
 
@@ -247,6 +247,12 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
                   {PERIODS.map(([v, l]) => <label key={v} className="flex items-center gap-1"><input type="checkbox" name="periods" value={v} />{l}</label>)}
                 </div>
               </fieldset>
+              <div>
+                <label className="label" htmlFor="w-priority">Prioridade</label>
+                <select className="input" id="w-priority" name="priority" defaultValue="0">
+                  {PRIORITY_LABEL.map((l, i) => <option key={l} value={i}>{l}</option>)}
+                </select>
+              </div>
               <div className="md:col-span-2">
                 <label className="label" htmlFor="w-notes">Observação</label>
                 <input className="input" id="w-notes" name="notes" maxLength={300} placeholder="Ex.: só depois das 16h; prefere a sala 2" />
