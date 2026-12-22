@@ -39,7 +39,6 @@ Pendências:
 - [ ] Faturamento das guias de convênio a partir das autorizações
 - [ ] Tornar o 2FA obrigatório por perfil (ex.: Proprietário, Administrador, Financeiro) via cliente.json
 - [ ] Redefinição de senha por e-mail
-- [ ] Horários de atendimento por profissional (disponibilidade e bloqueios na agenda)
 - [ ] Sincronização nos dois sentidos com o Google Agenda (hoje o celular só lê a agenda)
 - [ ] Importadores prontos para sistemas específicos, conforme o que cada cliente usa
 
@@ -50,6 +49,17 @@ Pendências:
 - [x] Pesquisa de satisfação por link (NPS geral e por profissional, comentários) com convite para avaliar no Google
 - [x] "Como conheceu a clínica" no cadastro e relatório de origem × conversão × receita
 - [x] Código NBS no cadastro de serviços e na planilha mensal (reforma tributária)
+
+### Operação diária (v0.6) — entregue
+
+Guia: [OPERACAO-DIARIA.md](OPERACAO-DIARIA.md)
+
+- [x] Sugestão de horários cruzando profissional, sala, jornada, bloqueios e duração por convênio
+- [x] Encaixe com autorização e destaque; bloqueios editáveis por profissional, secretária e administração
+- [x] Confirmação com origem; indicadores de comparecimento e faltas recorrentes
+- [x] Aviso de chegada que só some ao iniciar o atendimento, com som por profissional
+- [x] Tabela de preços e regras contratuais por convênio (base da conciliação e da antiglosa)
+- [x] Saldo de pacotes em verde, amarelo e vermelho
 
 ## Plano 2027
 

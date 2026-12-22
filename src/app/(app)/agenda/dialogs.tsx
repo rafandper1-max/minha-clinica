@@ -64,6 +64,8 @@ export function NewAppointmentDialog(props: {
   const [roomId, setRoomId] = useState(props.initial.roomId ?? preset?.roomId ?? "");
   const [state, action, pending] = useActionState<ActionResult, FormData>(scheduleAppointment, null);
   const [overbook, setOverbook] = useState(false);
+  // Marcar "encaixe" responde ao erro de conflito: ele some até a próxima tentativa
+  const [answered, setAnswered] = useState<ActionResult>(null);
   const single = !!(preset?.compensatesId || preset?.rescheduledFromId || overbook);
   const [profId, setProfId] = useState(props.initial.professionalId ?? preset?.professionalId ?? props.form.packages.find((p) => p.id === preset?.packageId)?.professionalId ?? (props.professionals.length === 1 ? props.professionals[0].id : ""));
   const presetPkg = props.form.packages.find((p) => p.id === preset?.packageId);
@@ -198,7 +200,7 @@ export function NewAppointmentDialog(props: {
 
         <fieldset className={`rounded-md border p-3 text-sm sm:col-span-2 ${overbook ? "border-dashed border-amber-500 bg-amber-50" : "border-gray-200"}`}>
           <label className="flex items-center gap-2 font-medium">
-            <input type="checkbox" name="encaixe" value="1" checked={overbook} onChange={(e) => setOverbook(e.target.checked)} />
+            <input type="checkbox" name="encaixe" value="1" checked={overbook} onChange={(e) => { setOverbook(e.target.checked); setAnswered(state); }} />
             Encaixe {check?.conflicts.length ? "(marcar mesmo com o conflito acima)" : "(permite horário já ocupado ou bloqueado, com autorização)"}
           </label>
           {overbook && (
@@ -293,7 +295,7 @@ export function NewAppointmentDialog(props: {
           <label className="label" htmlFor="n-notes">Observação</label>
           <input className="input" id="n-notes" name="notes" />
         </div>
-        {state && <p className={`text-sm sm:col-span-2 ${state.ok ? "text-lime-700" : "text-red-600"}`}>{state.message}</p>}
+        {state && state !== answered && <p className={`text-sm sm:col-span-2 ${state.ok ? "text-lime-700" : "text-red-600"}`}>{state.message}</p>}
         <div className="flex gap-2 sm:col-span-2">
           <button className="btn" disabled={pending || !!state?.ok}>{pending ? "Agendando…" : overbook ? "Marcar encaixe" : dates.length > 1 ? `Agendar ${dates.length} sessões` : "Agendar"}</button>
           <button type="button" className="btn-ghost px-3 text-sm" onClick={props.onClose}>Fechar</button>

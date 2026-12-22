@@ -7,6 +7,7 @@ Primeiro cliente: Instituto de Fonoaudiologia Inayara de Carvalho Curti (Ribeir�
 ## O que já funciona (fase 1)
 
 - **Agenda visual** dia/semana/mês, por profissional ou por sala, cores por especialidade/profissional/situação, clique para agendar e arraste para remarcar
+- **Operação diária**: sugestão de horários cruzando profissional e sala, encaixe com autorização, bloqueios e jornada, aviso de chegada na tela do profissional, indicadores de faltas e tabela de preços por convênio ([docs/OPERACAO-DIARIA.md](docs/OPERACAO-DIARIA.md))
 - **Configurações** com edição e desativação segura (nada é apagado) e auditoria do antes e depois
 - **Importação** de pacientes, histórico e agenda por planilha Excel/CSV ([docs/IMPORTACAO.md](docs/IMPORTACAO.md))
 - **Celular**: app instalável (PWA) e link da agenda para Google Agenda/iPhone

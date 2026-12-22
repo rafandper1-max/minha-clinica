@@ -170,7 +170,7 @@ export function TimeGrid(props: {
                       type="button"
                       onClick={() => props.onBlock(b)}
                       title={`Bloqueado: ${b.reason} (${b.who})`}
-                      className="absolute inset-x-0 z-[1] overflow-hidden border-y border-gray-300 px-1.5 text-left text-[11px] text-gray-600"
+                      className="absolute inset-x-0 z-[1] flex items-start overflow-hidden border-y border-gray-300 px-1.5 text-left text-[11px] text-gray-600"
                       style={{ top: (top - start) * PX_PER_MIN, height: (Math.min(d.endMin, end) - top) * PX_PER_MIN, background: BLOCK_PATTERN }}
                     >
                       <span className="rounded bg-white/80 px-1 font-medium">🔒 {b.reason}</span>
@@ -257,7 +257,7 @@ function EventCard(props: {
       style={{
         ...props.style,
         borderLeftColor: color,
-        background: ev.status === "FALTOU" ? "repeating-linear-gradient(45deg,#fff1f2,#fff1f2 6px,#ffe4e6 6px,#ffe4e6 12px)" : tint(color),
+        background: ev.status === "FALTOU" ? "repeating-linear-gradient(45deg,#fff1f2,#fff1f2 6px,#ffe4e6 6px,#ffe4e6 12px)" : `linear-gradient(${tint(color)}, ${tint(color)}), #fff`,
       }}
     >
       <div className="flex items-center gap-1 leading-tight">
