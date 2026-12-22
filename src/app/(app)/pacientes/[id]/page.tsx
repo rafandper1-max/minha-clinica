@@ -22,7 +22,12 @@ import { centsToInput } from "@/lib/money";
 import { OpenPackageButton, PackageActions } from "./packages";
 import { PRIORITY_LABEL, PERIODS, PERIOD_LABEL, WEEKDAY_OPTIONS } from "@/lib/growth";
 import { addToWaitlist, updateWaitlist } from "../../actions/growth";
-import { clinicalViewer, currentDiagnoses, sharedWhere } from "@/lib/clinical";
+import { canWriteClinical, clinicalViewer, currentDiagnoses, sharedWhere } from "@/lib/clinical";
+import { RecordingConsentForm } from "./recording-consent";
+import { revokeRecordingConsent } from "../../actions/recording";
+import { getRecordingSettings } from "@/lib/recording/settings";
+import { latestConsent } from "@/lib/recording/service";
+import { isMinor } from "@/lib/recording/policy";
 
 export const metadata = { title: "Ficha do paciente" };
 
@@ -77,6 +82,10 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
         select: { id: true, professionalId: true, date: true, createdAt: true, diagnosis: true, cid: true, signedAt: true, professional: { select: { name: true } } },
       }))
     : [];
+  const showConsent = (canEdit || canWriteClinical(viewer)) && (await getRecordingSettings()).mode !== "desligado";
+  const consent = showConsent ? await latestConsent(patient.id) : null;
+  const consentOn = !!consent?.granted && !consent.revokedAt;
+  const minor = isMinor(patient.birthDate, today);
   const confirmLink = await confirmLinkBuilder();
   const canGrowth = can(user.role, "growth:work");
   const [waitlist, waitPros, waitServices] = canGrowth
@@ -192,6 +201,33 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
           </dl>
         </div>
       </div>
+
+      {showConsent && (
+        <div className="card" id="gravacao">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="h2 mb-0">Termo de gravação das sessões</h2>
+            <a className="text-xs underline" href={`/termo-gravacao/${patient.id}`} target="_blank">Imprimir termo</a>
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+            {!consent ? <p className="text-gray-500">Nenhuma decisão registrada. Sem o termo, as sessões não são gravadas.</p>
+              : consent.revokedAt ? <p className="text-gray-700">Autorização revogada em {fmtDateTime(consent.revokedAt)}, registrada por {consent.revokedBy}.</p>
+              : !consent.granted ? <p className="text-gray-700">{consent.signerName} recusou a gravação em {fmtDay(consent.signedOn)}.</p>
+              : (
+                <>
+                  <p>Autorizado para <strong>{[consent.fono && "fonoaudiologia", consent.psico && "psicologia"].filter(Boolean).join(" e ")}</strong>. {consent.signerName} assinou em {fmtDay(consent.signedOn)} (termo versão {consent.termVersion}).</p>
+                  <form action={revokeRecordingConsent}>
+                    <input type="hidden" name="id" value={consent.id} />
+                    <ConfirmButton className="btn-ghost text-red-700" message="Revogar a autorização? As próximas sessões não serão gravadas e as transcrições ainda guardadas são apagadas agora.">Revogar</ConfirmButton>
+                  </form>
+                </>
+              )}
+          </div>
+          <details className="mt-2" open={!consent}>
+            <summary className="cursor-pointer text-sm text-gray-600">{consentOn ? "Registrar um termo novo" : "Registrar decisão"}</summary>
+            <RecordingConsentForm key={consent?.id ?? "novo"} patientId={patient.id} today={today} minor={minor} signer={minor ? patient.guardians.find((g) => g.isLegal)?.name ?? "" : patient.name} />
+          </details>
+        </div>
+      )}
 
       {canGrowth && patient.active && (
         <div className="card" id="espera">

@@ -418,6 +418,8 @@ model Patient {
   clinicalNotes     ClinicalNote[]
   exams             Exam[]
   inbound           InboundMessage[]
+  recordingConsents RecordingConsent[]
+  recordings        SessionRecording[]
 }
 
 model Contact {
@@ -522,6 +524,7 @@ model Appointment {
   cashEntries       CashEntry[]
   // Evolução/registro clínico deste atendimento (um por atendimento)
   clinicalNote      ClinicalNote?
+  recording         SessionRecording?
   exams             Exam[]
   messageJobs       MessageJob[]
   createdAt         DateTime            @default(now())
@@ -582,6 +585,8 @@ model ClinicalNote {
   plan           String?
   confidential   Boolean            @default(false)
   signedAt       DateTime?
+  // Rascunho gerado a partir da gravação da sessão, revisado e assinado pelo profissional
+  aiAssisted     Boolean            @default(false)
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
   addenda        ClinicalAddendum[]
@@ -704,4 +709,77 @@ model InboundMessage {
   handledBy     String?
 
   @@index([handledAt, receivedAt])
+}
+
+enum SignerRole {
+  PACIENTE
+  RESPONSAVEL
+}
+
+// Termo de gravação da sessão. Vale a decisão mais recente do paciente; o texto assinado fica guardado junto.
+model RecordingConsent {
+  id          String             @id @default(cuid())
+  patient     Patient            @relation(fields: [patientId], references: [id])
+  patientId   String
+  // false = o paciente recusou
+  granted     Boolean
+  fono        Boolean            @default(false)
+  psico       Boolean            @default(false)
+  signerName  String
+  signerRole  SignerRole
+  signedOn    DateTime           @db.Date
+  termVersion Int
+  termText    String
+  collectedBy String
+  createdAt   DateTime           @default(now())
+  revokedAt   DateTime?
+  revokedBy   String?
+  recordings  SessionRecording[]
+
+  @@index([patientId, createdAt])
+}
+
+enum RecordingStatus {
+  GRAVANDO
+  GERANDO
+  FALHOU
+  RASCUNHO
+  CONCLUIDA
+  DESCARTADA
+}
+
+// Gravação de uma sessão. O áudio nunca é guardado: cada trecho vira texto e o texto some na assinatura.
+model SessionRecording {
+  id             String             @id @default(cuid())
+  appointment    Appointment        @relation(fields: [appointmentId], references: [id])
+  appointmentId  String             @unique
+  patient        Patient            @relation(fields: [patientId], references: [id])
+  patientId      String
+  professionalId String
+  authorId       String
+  consent        RecordingConsent   @relation(fields: [consentId], references: [id])
+  consentId      String
+  status         RecordingStatus    @default(GRAVANDO)
+  // Modo teste: nada foi transcrito de verdade
+  simulated      Boolean            @default(false)
+  seconds        Int                @default(0)
+  noteId         String?
+  error          String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  segments       RecordingSegment[]
+
+  @@index([patientId])
+  @@index([createdAt])
+}
+
+model RecordingSegment {
+  id          String           @id @default(cuid())
+  recording   SessionRecording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  recordingId String
+  seq         Int
+  text        String
+  createdAt   DateTime         @default(now())
+
+  @@unique([recordingId, seq])
 }

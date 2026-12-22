@@ -23,6 +23,9 @@ import { getAutoSettings } from "@/lib/messaging/settings";
 import { missingConfig } from "@/lib/messaging/cloud-api";
 import { META_TEMPLATES } from "@/lib/messaging/policy";
 import { formatPhone } from "@/lib/contacts";
+import { RecordingForm } from "./recording-form";
+import { getRecordingSettings, missingRecordingConfig } from "@/lib/recording/settings";
+import { minutesThisMonth } from "@/lib/recording/service";
 
 export const metadata = { title: "Configurações" };
 
@@ -35,6 +38,7 @@ const TABS = [
   ["convenios", "Convênios"],
   ["especialidades", "Especialidades"],
   ["mensagens", "Mensagens WhatsApp"],
+  ["gravacao", "Gravação com IA"],
   ["oportunidades", "Oportunidades"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -75,6 +79,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       {tab === "convenios" && <Insurances />}
       {tab === "especialidades" && <Specialties />}
       {tab === "mensagens" && <Templates />}
+      {tab === "gravacao" && <RecordingForm settings={await getRecordingSettings()} missing={missingRecordingConfig()} usedMinutes={await minutesThisMonth()} />}
       {tab === "oportunidades" && <div className="space-y-4"><GrowthSettingsForm {...(await getGrowthSettings())} /><WaitlistRulesForm rules={await getWaitlistRules()} /></div>}
     </div>
   );

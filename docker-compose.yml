@@ -47,6 +47,11 @@ services:
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
       WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
       CRON_SECRET: ${CRON_SECRET:-${SESSION_SECRET}}
+      # Gravação da sessão com IA (docs/GRAVACAO-IA.md); vazias = só modo teste
+      TRANSCRICAO_AWS_KEY_ID: ${TRANSCRICAO_AWS_KEY_ID:-}
+      TRANSCRICAO_AWS_SECRET: ${TRANSCRICAO_AWS_SECRET:-}
+      TRANSCRICAO_AWS_REGION: ${TRANSCRICAO_AWS_REGION:-sa-east-1}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - ./clientes:/app/clientes:ro
     depends_on:
