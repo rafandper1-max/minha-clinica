@@ -11,6 +11,7 @@ const ENTITY_LABEL: Record<string, string> = {
   Service: "Serviço", InsuranceProvider: "Convênio", Specialty: "Especialidade", Import: "Importação", MessageTemplate: "Modelo de mensagem", Setting: "Preferência",
   PackagePlan: "Pacote (catálogo)", SessionPackage: "Pacote do paciente", CashEntry: "Lançamento financeiro", WorkLog: "Horas avulsas",
   ProfessionalPayout: "Fechamento de profissional", ClinicalNote: "Registro do prontuário", Exam: "Exame",
+  ScheduleBlock: "Bloqueio de agenda",
 };
 const ACTION_LABEL: Record<string, string> = {
   criar: "criou", editar: "editou", desativar: "desativou", reativar: "reativou", visualizar: "visualizou",
@@ -24,6 +25,8 @@ const ACTION_LABEL: Record<string, string> = {
   pagar_fechamento: "pagou", cancelar_fechamento: "cancelou",
   visualizar_prontuario: "abriu o prontuário de", registrar_rascunho: "escreveu rascunho de", registrar_assinar: "registrou e assinou",
   editar_rascunho: "editou rascunho de", editar_assinar: "editou e assinou", assinar: "assinou", descartar_rascunho: "descartou rascunho de", adendo: "acrescentou adendo a",
+  bloquear: "bloqueou a agenda em", desbloquear: "removeu", falta_automatica: "registrou falta automática de", editar_precos: "alterou a tabela de preços de",
+  paciente_confirmou_link: "(paciente) confirmou pelo link", paciente_pediu_remarcacao: "(paciente) pediu para remarcar",
   novos_codigos_recuperacao: "gerou novos códigos de recuperação", ativar_2fa: "ativou a verificação em duas etapas", desativar_2fa: "desativou a verificação em duas etapas",
 };
 const FIELD_LABEL: Record<string, string> = {
@@ -32,6 +35,9 @@ const FIELD_LABEL: Record<string, string> = {
   priceCents: "preço", tussCode: "TUSS", ansCode: "registro ANS", startsAt: "horário", professionalId: "profissional",
   roomId: "sala", cpf: "CPF", rg: "RG", birthDate: "nascimento", address: "endereço", alerts: "alerta", notes: "observações",
   consentLgpdAt: "consentimento LGPD", contatos: "contatos", responsavel: "responsável", convenio: "convênio", body: "texto", modelo: "modelo",
+  phone: "WhatsApp", salas: "salas indicadas", jornada: "horário de atendimento", somDeChegada: "som do aviso de chegada", reason: "motivo", endsAt: "fim",
+  requiresGuide: "exige guia", requiresAuthorization: "exige autorização", requiresCard: "exige carteirinha", authorizationValidityDays: "validade da autorização",
+  billingDeadlineDays: "prazo para faturar", paymentTermDays: "prazo de pagamento", requiredDocuments: "documentos", autorizadoPor: "autorizado por", motivo: "motivo", origem: "origem",
 };
 
 type Search = { entidade?: string; usuario?: string; de?: string; ate?: string; registro?: string };

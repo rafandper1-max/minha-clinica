@@ -3,9 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { patientScope, requireUser } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { can, canSchedule as canScheduleRole } from "@/lib/permissions";
+import { getOperationSettings } from "@/lib/settings";
+import { LightDot } from "@/components/package-light";
 import { audit } from "@/lib/audit";
-import { absenceLabel, summarizeAbsences } from "@/lib/absences";
+import { absenceLabel, attendanceRates, summarizeAbsences } from "@/lib/absences";
 import { brl, fmtDate, fmtDateTime, fmtDay } from "@/lib/format";
 import { formatPhone } from "@/lib/contacts";
 import { formatCpf } from "@/lib/cpf";
@@ -16,7 +18,7 @@ import { pickWhatsApp } from "@/lib/whatsapp";
 import { getClient } from "@/lib/branding";
 import { spDateOf, spMinutesOf, fmtHM } from "@/lib/calendar";
 import { ConfirmButton } from "@/components/confirm-button";
-import { ORIGIN_LABEL, PACKAGE_APPTS, packageBalance, packageSituation, SITUATION_LABEL } from "@/lib/packages";
+import { ORIGIN_LABEL, PACKAGE_APPTS, LIGHT_LABEL, packageBalance, packageLight, packageSituation, SITUATION_LABEL } from "@/lib/packages";
 import { todaySP } from "@/lib/format";
 import { centsToInput } from "@/lib/money";
 import { OpenPackageButton, PackageActions } from "./packages";
@@ -68,7 +70,12 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
   const history = patient.appointments.filter((a) => !upcoming.includes(a));
   const abs = summarizeAbsences(patient.appointments);
   const showMoney = can(user.role, "absences:financial");
-  const canSchedule = can(user.role, "schedule:write");
+  const canSchedule = canScheduleRole(user.role);
+  // Profissional só remarca e repõe os próprios atendimentos
+  const ownId = can(user.role, "schedule:write") ? null : (user.professional?.id ?? "__nenhum__");
+  const limits = await getOperationSettings();
+  const recentAbsences = patient.appointments.filter((a) => a.status === "FALTOU" && a.startsAt.getTime() >= now.getTime() - limits.absenceDays * 86_400_000).length;
+  const rates = attendanceRates(patient.appointments);
   const canEdit = can(user.role, "patients:write");
   const viewer = clinicalViewer(user);
   const diagnoses = viewer
@@ -126,6 +133,11 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
 
       {salvo && <p className="rounded bg-lime-50 p-2 text-sm text-lime-800">Cadastro atualizado.</p>}
       {!patient.active && <p className="rounded bg-gray-100 p-2 text-sm text-gray-700">Paciente <strong>inativo</strong>: não aparece nas buscas nem no agendamento.</p>}
+      {patient.incomplete && (
+        <p className="rounded bg-amber-50 p-2 text-sm text-amber-800">
+          Cadastro iniciado no agendamento: faltam dados.{canEdit && <> <Link className="font-medium underline" href={`/pacientes/${patient.id}/editar`}>Completar a ficha</Link></>}
+        </p>
+      )}
       {patient.alerts && (
         <div className="rounded-md border-l-4 p-3 text-sm" style={{ borderColor: "var(--cor-destaque2)", background: "#fff7ed" }}>
           <strong>Importante:</strong> {patient.alerts}
@@ -184,6 +196,8 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
         <div className="card">
           <h2 className="h2">Faltas</h2>
           <dl className="grid grid-cols-2 gap-1 text-sm">
+            {recentAbsences >= limits.absenceLimit && <dd className="col-span-2 rounded bg-rose-50 px-2 py-1 text-xs text-rose-800">Faltas recorrentes: {recentAbsences} nos últimos {limits.absenceDays} dias</dd>}
+            {rates.attendedPct !== null && <><dt className="text-gray-500">Comparecimento</dt><dd>{rates.attendedPct.toLocaleString("pt-BR")}%</dd></>}
             <dt className="text-gray-500">Total</dt><dd>{abs.total}</dd>
             <dt className="text-gray-500">Compensadas</dt><dd>{abs.compensated}</dd>
             <dt className="text-gray-500">Compensação agendada</dt><dd>{abs.pendingCompensation}</dd>
@@ -281,6 +295,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
                 {packages.map((p) => {
                   const b = packageBalance(p.sessionsTotal, p.noShowConsumes, p.appointments);
                   const sit = packageSituation(p, b, today);
+                  const light = packageLight(b, limits, sit === "vencido");
                   const pct = Math.round((b.used / b.total) * 100);
                   return (
                     <tr key={p.id} className={sit === "cancelado" ? "text-gray-400" : ""}>
@@ -296,7 +311,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
                       <td>{b.total}</td>
                       <td>{b.used}</td>
                       <td>{b.scheduled}</td>
-                      <td className="font-semibold">{b.available}<span className="text-xs font-normal text-gray-500"> livre(s)</span></td>
+                      <td className="font-semibold">{sit !== "cancelado" && <span className="mr-1.5" title={LIGHT_LABEL[light]}><LightDot light={light} /></span>}{b.available}<span className="text-xs font-normal text-gray-500"> livre(s)</span></td>
                       <td>{p.expiresOn ? fmtDay(p.expiresOn) : "—"}</td>
                       <td>
                         <span className={`rounded px-1.5 py-0.5 text-xs ${sit === "ativo" ? "bg-lime-50 text-lime-800" : sit === "vencido" ? "bg-red-50 text-red-700" : "bg-gray-100 text-gray-600"}`}>{SITUATION_LABEL[sit]}</span>
@@ -324,11 +339,11 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
 
       <div className="card">
         <h2 className="h2">Próximos atendimentos</h2>
-        <AppointmentTable rows={upcoming} canSchedule={canSchedule} patientId={patient.id} wa={wa} />
+        <AppointmentTable ownId={ownId} rows={upcoming} canSchedule={canSchedule} patientId={patient.id} wa={wa} />
       </div>
       <div className="card">
         <h2 className="h2">Histórico</h2>
-        <AppointmentTable rows={history} canSchedule={canSchedule} patientId={patient.id} wa={wa} />
+        <AppointmentTable ownId={ownId} rows={history} canSchedule={canSchedule} patientId={patient.id} wa={wa} />
       </div>
       {patient.notes && <div className="card text-sm"><h2 className="h2">Observações</h2>{patient.notes}</div>}
     </div>
@@ -339,13 +354,15 @@ type Row = Awaited<ReturnType<typeof db.appointment.findMany<{ include: { profes
 
 type Wa = { contact: { phone: string; to: string | null } | null; clinic: string; templates: WaTemplate[]; patientName: string; links: Record<string, string> };
 
-function AppointmentTable({ rows, canSchedule, patientId, wa }: { rows: Row[]; canSchedule: boolean; patientId: string; wa: Wa }) {
+function AppointmentTable({ ownId, rows, canSchedule: mayBook, patientId, wa }: { ownId: string | null; rows: Row[]; canSchedule: boolean; patientId: string; wa: Wa }) {
   if (rows.length === 0) return <p className="text-sm text-gray-500">Nenhum.</p>;
   return (
     <table className="table">
       <thead><tr><th>Data</th><th>Serviço</th><th>Profissional</th><th>Sala</th><th>Status</th><th></th></tr></thead>
       <tbody>
-        {rows.map((a) => (
+        {rows.map((a) => {
+          const canSchedule = mayBook && (!ownId || a.professionalId === ownId);
+          return (
           <tr key={a.id}>
             <td>{fmtDateTime(a.startsAt)}</td>
             <td>{a.service.name}{a.packageId && <span className="ml-1 rounded bg-sky-50 px-1 text-[10px] text-sky-800">pacote</span>}{a.seriesId && <span className="ml-1 text-[10px] text-gray-400" title="Agendamento recorrente">↻</span>}{a.kind === "ENCAIXE" && <span className="ml-1 text-xs text-amber-700">encaixe{a.compensates && ` (repõe falta de ${fmtDate(a.compensates.startsAt)})`}</span>}</td>
@@ -371,7 +388,8 @@ function AppointmentTable({ rows, canSchedule, patientId, wa }: { rows: Row[]; c
               )}
             </td>
           </tr>
-        ))}
+          );
+        })}
       </tbody>
     </table>
   );

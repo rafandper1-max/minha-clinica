@@ -11,7 +11,8 @@ import { Prisma, type Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { audit, changes } from "@/lib/audit";
 import { requireUser, type CurrentUser } from "@/lib/auth";
-import { getWhatsAppMode, setSetting } from "@/lib/settings";
+import { getOperationSettings, getWhatsAppMode, OPERATION_KEYS, setSetting, type OperationSettings } from "@/lib/settings";
+import { normalizePhone } from "@/lib/contacts";
 import { parseMoney } from "@/lib/money";
 
 export type SetupState = { ok: boolean; message: string } | null;
@@ -176,6 +177,7 @@ const ProfessionalSchema = z.object({
   councilNumber: z.string().trim().min(1, "Informe o número do conselho"),
   specialtyId: z.string().min(1, "Escolha a especialidade"),
   color,
+  phone: z.string().optional().transform((v) => (v?.trim() ? normalizePhone(v) : null)).pipe(z.string().min(12, "WhatsApp com DDD, por exemplo (16) 99999-9999").nullable()),
   payModel: z.enum(["NENHUM", "POR_HORA", "POR_ATENDIMENTO", "PERCENTUAL"]).default("NENHUM"),
   payRate: z.string().optional().transform((v) => (v?.trim() ? Math.round(parseMoney(v) * 100) : null)).pipe(z.number({ message: "Valor inválido" }).nonnegative("Valor inválido").nullable()),
   payPercent: z.string().optional().transform((v) => (v?.trim() ? Number(v.replace(",", ".")) : null)).pipe(z.number({ message: "Percentual inválido" }).min(0).max(100, "Percentual até 100").nullable()),
@@ -207,7 +209,7 @@ export async function saveProfessional(_prev: SetupState, form: FormData): Promi
   if (!before) return { ok: false, message: "Profissional não encontrado." };
   await db.professional.update({ where: { id: pid }, data });
   if (before.userId && before.name !== data.name) await db.user.update({ where: { id: before.userId }, data: { name: data.name } });
-  await audit(admin.id, "editar", "Professional", pid, changes(before, data, ["name", "council", "councilNumber", "specialtyId", "color", "payModel", "payRateCents", "payPercent", "payNoShow", "pixKey", "payNotes"]));
+  await audit(admin.id, "editar", "Professional", pid, changes(before, data, ["name", "council", "councilNumber", "specialtyId", "color", "phone", "payModel", "payRateCents", "payPercent", "payNoShow", "pixKey", "payNotes"]));
   return done("Alterações salvas.");
 }
 
@@ -279,6 +281,8 @@ const ServiceSchema = z
     tussCode: optText,
     nbsCode: optText,
     description: optText,
+    // Salas indicadas, separadas por vírgula (vazio = qualquer sala)
+    roomIds: z.string().optional().transform((v) => (v ? v.split(",").filter(Boolean) : [])),
   })
   .refine((s) => s.kind === "PRODUTO" || s.durationMin >= 5, { message: "Duração mínima de 5 minutos (produtos não precisam de duração)" });
 
@@ -296,7 +300,10 @@ export async function saveService(_prev: SetupState, form: FormData): Promise<Se
   const before = await db.service.findUnique({ where: { id: sid } });
   if (!before) return { ok: false, message: "Serviço não encontrado." };
   await db.service.update({ where: { id: sid }, data });
-  await audit(admin.id, "editar", "Service", sid, changes(before, data, ["name", "kind", "specialtyId", "durationMin", "priceCents", "tussCode", "nbsCode", "description"]));
+  await audit(admin.id, "editar", "Service", sid, {
+    ...changes(before, data, ["name", "kind", "specialtyId", "durationMin", "priceCents", "tussCode", "nbsCode", "description"]),
+    ...(before.roomIds.join() !== data.roomIds.join() ? { salas: { de: before.roomIds.length, para: data.roomIds.length } } : {}),
+  });
   const note = before.priceCents !== data.priceCents ? " O novo preço vale para os próximos agendamentos; os já marcados mantêm o preço original." : "";
   return done(`Alterações salvas.${note}`);
 }
@@ -350,27 +357,135 @@ export async function togglePlan(pid: string): Promise<SetupState> {
 
 /* ============================ Convênios ============================ */
 
-const InsuranceSchema = z.object({ id, name: z.string().trim().min(2, "Informe o nome da operadora"), ansCode: optText });
+const days = z.string().optional().transform((v) => (v?.trim() ? Number(v) : null)).pipe(z.number({ message: "Prazo inválido" }).int("Prazo inválido").min(1, "Prazo inválido").max(730, "Prazo de até 730 dias").nullable());
+const yes = z.string().optional().transform((v) => v === "sim");
+const InsuranceSchema = z.object({
+  id, name: z.string().trim().min(2, "Informe o nome da operadora"), ansCode: optText,
+  // Regras do contrato
+  requiresGuide: yes, requiresAuthorization: yes, requiresCard: yes,
+  authorizationValidityDays: days, billingDeadlineDays: days, paymentTermDays: days,
+  requiredDocuments: z.string().optional().transform((v) => (v ?? "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean)),
+  contractNotes: optText,
+});
 
 export async function saveInsurance(_prev: SetupState, form: FormData): Promise<SetupState> {
   const admin = await requireUser("setup:write");
   const parsed = InsuranceSchema.safeParse(fields(form));
   if (!parsed.success) return { ok: false, message: firstError(parsed.error) };
-  const { id: iid, ...data } = parsed.data;
+  const { id: iid, name, ansCode, contractNotes, ...rules } = parsed.data;
+  const data = { name, ansCode };
+  const contract = { ...rules, notes: contractNotes };
   try {
     if (!iid) {
-      const p = await db.insuranceProvider.create({ data });
-      await audit(admin.id, "criar", "InsuranceProvider", p.id, data);
-      return done("Convênio criado.");
+      const p = await db.insuranceProvider.create({ data: { ...data, contract: { create: contract } } });
+      await audit(admin.id, "criar", "InsuranceProvider", p.id, { ...data, contrato: contract });
+      return done("Convênio criado. Agora preencha os valores dele em Tabela de preços.");
     }
-    const before = await db.insuranceProvider.findUniqueOrThrow({ where: { id: iid } });
-    await db.insuranceProvider.update({ where: { id: iid }, data });
-    await audit(admin.id, "editar", "InsuranceProvider", iid, changes(before, data, ["name", "ansCode"]));
+    const before = await db.insuranceProvider.findUniqueOrThrow({ where: { id: iid }, include: { contract: true } });
+    await db.insuranceProvider.update({ where: { id: iid }, data: { ...data, contract: { upsert: { create: contract, update: contract } } } });
+    const flat = (c: typeof contract) => ({ ...c, requiredDocuments: c.requiredDocuments.join("; ") });
+    const old = before.contract ?? { requiresGuide: false, requiresAuthorization: false, requiresCard: true, authorizationValidityDays: null, billingDeadlineDays: null, paymentTermDays: null, requiredDocuments: [], notes: null };
+    await audit(admin.id, "editar", "InsuranceProvider", iid, {
+      ...changes(before, data, ["name", "ansCode"]),
+      ...changes(flat(old), flat(contract), ["requiresGuide", "requiresAuthorization", "requiresCard", "authorizationValidityDays", "billingDeadlineDays", "paymentTermDays", "requiredDocuments", "notes"]),
+    });
     return done("Alterações salvas.");
   } catch (err) {
     if (isUnique(err)) return { ok: false, message: "Já existe um convênio com este nome." };
     throw err;
   }
+}
+
+/* ============================ Tabela de preços ============================ */
+
+/**
+ * Salva a tabela inteira de um convênio (ou do particular, com insuranceId vazio).
+ * Campos por serviço: preco-<id>, duracao-<id>, codigo-<id>, autorizacao-<id>, maximo-<id>.
+ * Preço vazio no convênio = serviço fora da tabela. Atendimentos já marcados mantêm o valor original.
+ */
+export async function savePriceTable(_prev: SetupState, form: FormData): Promise<SetupState> {
+  const admin = await requireUser("setup:write");
+  const insuranceId = String(form.get("insuranceId") ?? "");
+  const get = (k: string) => String(form.get(k) ?? "").trim();
+  const int = (v: string) => (v ? Number(v) : null);
+  const [services, insurance, rows] = await Promise.all([
+    db.service.findMany({ where: { active: true } }),
+    insuranceId ? db.insuranceProvider.findUnique({ where: { id: insuranceId } }) : null,
+    insuranceId ? db.insurancePrice.findMany({ where: { insuranceId } }) : [],
+  ]);
+  if (insuranceId && !insurance) return { ok: false, message: "Convênio não encontrado." };
+
+  const diff: Record<string, { de: string | null; para: string | null }> = {};
+  const writes: Prisma.PrismaPromise<unknown>[] = [];
+  for (const s of services) {
+    if (!form.has(`preco-${s.id}`)) continue;
+    const rawPrice = get(`preco-${s.id}`);
+    const value = parseMoney(rawPrice);
+    const durationMin = int(get(`duracao-${s.id}`));
+    const maxSessions = int(get(`maximo-${s.id}`));
+    if (!Number.isFinite(value) || value < 0) return { ok: false, message: `Preço inválido em ${s.name}.` };
+    if (durationMin !== null && (!Number.isInteger(durationMin) || durationMin < 5 || durationMin > 480)) return { ok: false, message: `Duração inválida em ${s.name}: de 5 a 480 minutos.` };
+    if (maxSessions !== null && (!Number.isInteger(maxSessions) || maxSessions < 1)) return { ok: false, message: `Máximo de sessões inválido em ${s.name}.` };
+    const priceCents = Math.round(value * 100);
+    const text = (p: { priceCents: number; durationMin: number | null }) => `R$ ${(p.priceCents / 100).toFixed(2).replace(".", ",")}${p.durationMin ? `, ${p.durationMin} min` : ""}`;
+
+    if (!insuranceId) {
+      if (!rawPrice) return { ok: false, message: `Informe o preço particular de ${s.name}.` };
+      const next = { priceCents, durationMin: s.kind === "PRODUTO" ? s.durationMin : (durationMin ?? s.durationMin) };
+      if (next.priceCents === s.priceCents && next.durationMin === s.durationMin) continue;
+      diff[s.name] = { de: text(s), para: text(next) };
+      writes.push(db.service.update({ where: { id: s.id }, data: next }));
+      continue;
+    }
+    const before = rows.find((x) => x.serviceId === s.id);
+    if (!rawPrice) {
+      if (!before?.active) continue;
+      diff[s.name] = { de: text(before), para: null };
+      writes.push(db.insurancePrice.update({ where: { id: before.id }, data: { active: false } }));
+      continue;
+    }
+    const auth = get(`autorizacao-${s.id}`);
+    const next = {
+      priceCents, durationMin, maxSessions, active: true,
+      procedureCode: get(`codigo-${s.id}`) || null,
+      requiresAuthorization: auth === "sim" ? true : auth === "nao" ? false : null,
+    };
+    const same = before && (Object.keys(next) as (keyof typeof next)[]).every((k) => before[k] === next[k]);
+    if (same) continue;
+    diff[s.name] = { de: before?.active ? text(before) : null, para: text(next) };
+    writes.push(db.insurancePrice.upsert({
+      where: { insuranceId_serviceId: { insuranceId, serviceId: s.id } },
+      create: { insuranceId, serviceId: s.id, ...next }, update: next,
+    }));
+  }
+  if (!writes.length) return { ok: true, message: "Nada mudou." };
+  await db.$transaction(writes);
+  await audit(admin.id, "editar_precos", "InsuranceProvider", insuranceId || null, { tabela: insurance?.name ?? "Particular", ...diff });
+  return done(`Tabela de ${insurance?.name ?? "particular"} salva: ${writes.length} serviço(s) alterado(s). Vale para os próximos agendamentos.`);
+}
+
+/* ============================ Agenda e alertas ============================ */
+
+const LABEL: Record<keyof OperationSettings, string> = {
+  yellowAt: "Amarelo", redAt: "Vermelho", absenceLimit: "Falta recorrente", absenceDays: "Contando os últimos dias", autoAbsenceHours: "Falta automática",
+};
+
+export async function saveOperationSettings(_prev: SetupState, form: FormData): Promise<SetupState> {
+  const admin = await requireUser("setup:write");
+  const before = await getOperationSettings();
+  const next = { ...before };
+  for (const [name, def] of Object.entries(OPERATION_KEYS) as [keyof OperationSettings, { min: number; max: number }][]) {
+    const raw = String(form.get(name) ?? "").trim();
+    const n = Number(raw);
+    if (!raw || !Number.isInteger(n) || n < def.min || n > def.max) return { ok: false, message: `Use um número de ${def.min} a ${def.max} em "${LABEL[name]}".` };
+    next[name] = n;
+  }
+  if (next.redAt >= next.yellowAt) return { ok: false, message: "O limite do amarelo precisa ser maior que o do vermelho." };
+  const names = Object.keys(OPERATION_KEYS) as (keyof OperationSettings)[];
+  for (const n of names) if (next[n] !== before[n]) await setSetting(OPERATION_KEYS[n].key, String(next[n]));
+  await audit(admin.id, "editar", "Setting", "operacao", changes(before, next, names));
+  revalidatePath("/", "layout");
+  return done("Limites salvos.");
 }
 
 export async function toggleInsurance(iid: string): Promise<SetupState> {

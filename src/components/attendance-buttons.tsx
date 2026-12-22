@@ -10,7 +10,7 @@ const CONFIRM: Record<string, string> = {
 };
 
 /** Botões da jornada do atendimento: confirmar, chegada, início, fim, falta, cancelamento. */
-export function AttendanceButtons({ appt, canCancel, size = "sm" }: { appt: Appt; canCancel: boolean; size?: "sm" | "md" }) {
+export function AttendanceButtons({ appt, canCancel, size = "sm", only }: { appt: Appt; canCancel: boolean; size?: "sm" | "md"; only?: string[] }) {
   if (["REALIZADO", "CANCELADO", "REAGENDADO", "FALTOU"].includes(appt.status)) return null;
   const steps: { step: string; label: string }[] = [];
   if (appt.status === "AGENDADO") steps.push({ step: "confirmar", label: "Confirmar" });
@@ -21,7 +21,7 @@ export function AttendanceButtons({ appt, canCancel, size = "sm" }: { appt: Appt
   if (canCancel) steps.push({ step: "cancelar", label: "Cancelar" });
   return (
     <div className="flex flex-wrap gap-1">
-      {steps.map((s) => (
+      {steps.filter((s) => !only || only.includes(s.step)).map((s) => (
         <form
           key={s.step}
           action={updateAttendance}

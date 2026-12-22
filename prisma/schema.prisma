@@ -46,6 +46,17 @@ enum PatientReply {
   REMARCAR
 }
 
+// Por onde veio a confirmação de presença
+enum ConfirmationOrigin {
+  WHATSAPP_AUTOMATICO
+  LINK_PACIENTE
+  SECRETARIA
+  PROFISSIONAL
+  ATENDIMENTO_ELETRONICO
+  IA
+  OUTRO
+}
+
 enum AppointmentKind {
   REGULAR
   ENCAIXE
@@ -131,12 +142,15 @@ model User {
   totpSecret         String?
   totpEnabledAt      DateTime?
   recoveryCodes      String[]           @default([])
+  // Som do aviso de chegada do paciente (cada profissional liga ou desliga o seu)
+  arrivalSound       Boolean            @default(true)
   professional       Professional?
   createdAt          DateTime           @default(now())
   auditLogs          AuditLog[]
   clinicalNotes      ClinicalNote[]
   clinicalAddenda    ClinicalAddendum[]
   exams              Exam[]
+  confirmations      Appointment[]
 }
 
 model Specialty {
@@ -160,6 +174,8 @@ model Professional {
   userId        String?              @unique
   color         String               @default("#2EAAF5")
   active        Boolean              @default(true)
+  // WhatsApp do profissional (só dígitos, com 55), para o aviso de chegada do paciente
+  phone         String?
   // Remuneração: por hora trabalhada, por atendimento ou % do valor do atendimento
   payModel      PayModel             @default(NENHUM)
   payRateCents  Int? // valor da hora ou do atendimento
@@ -176,14 +192,54 @@ model Professional {
   waitlist      WaitlistEntry[]
   clinicalNotes ClinicalNote[]
   exams         Exam[]
+  workingHours  WorkingHour[]
+  blocks        ScheduleBlock[]
+}
+
+// Jornada do profissional: em que dias e horários ele atende. Sem nenhuma linha, vale o horário da clínica.
+model WorkingHour {
+  id             String       @id @default(cuid())
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  professionalId String
+  weekday        Int // 0 = domingo … 6 = sábado
+  startMin       Int // minutos desde a meia-noite
+  endMin         Int
+
+  @@index([professionalId])
+}
+
+// Bloqueio de agenda (almoço, férias, reunião, manutenção de sala). Sem profissional e sem sala = clínica toda.
+// Nunca é apagado: remover marca removedAt, e cada alteração vai para a auditoria com o usuário.
+model ScheduleBlock {
+  id             String        @id @default(cuid())
+  professional   Professional? @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  professionalId String?
+  room           Room?         @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  roomId         String?
+  startsAt       DateTime
+  endsAt         DateTime
+  reason         String
+  // Bloqueio que se repete toda semana: as repetições têm o mesmo seriesId
+  seriesId       String?
+  createdById    String?
+  createdByName  String
+  createdAt      DateTime      @default(now())
+  updatedByName  String?
+  updatedAt      DateTime      @updatedAt
+  removedAt      DateTime?
+  removedByName  String?
+
+  @@index([startsAt])
+  @@index([seriesId])
 }
 
 model Room {
-  id           String        @id @default(cuid())
-  name         String        @unique
+  id           String          @id @default(cuid())
+  name         String          @unique
   description  String?
-  active       Boolean       @default(true)
+  active       Boolean         @default(true)
   appointments Appointment[]
+  blocks       ScheduleBlock[]
 }
 
 // Produtos e serviços da clínica (consulta, sessão, avaliação, exame, produto…)
@@ -200,6 +256,9 @@ model Service {
   specialty    Specialty        @relation(fields: [specialtyId], references: [id])
   specialtyId  String
   active       Boolean          @default(true)
+  // Salas onde este serviço pode ser feito (vazio = qualquer sala); usado na sugestão de horários
+  roomIds      String[]         @default([])
+  prices       InsurancePrice[]
   appointments Appointment[]
   plans        PackagePlan[]
   packages     SessionPackage[]
@@ -349,6 +408,42 @@ model InsuranceProvider {
   patients     PatientInsurance[]
   appointments Appointment[]
   packages     SessionPackage[]
+  prices       InsurancePrice[]
+  contract     InsuranceContract?
+}
+
+// Tabela de preços do convênio: valor, duração e exigências de cada serviço.
+// O particular usa o preço e a duração do próprio serviço. O atendimento guarda o valor do dia em que foi marcado.
+model InsurancePrice {
+  id                    String            @id @default(cuid())
+  insurance             InsuranceProvider @relation(fields: [insuranceId], references: [id], onDelete: Cascade)
+  insuranceId           String
+  service               Service           @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  serviceId             String
+  priceCents            Int
+  durationMin           Int? // vazio = duração padrão do serviço
+  procedureCode         String? // código do procedimento neste convênio, se diferente do TUSS do serviço
+  requiresAuthorization Boolean? // vazio = regra geral do contrato
+  maxSessions           Int? // máximo de sessões por autorização
+  active                Boolean           @default(true)
+  updatedAt             DateTime          @updatedAt
+
+  @@unique([insuranceId, serviceId])
+}
+
+// Regras do contrato com o convênio: base da conferência antes do faturamento (antiglosa) e da conciliação
+model InsuranceContract {
+  insuranceId               String            @id
+  insurance                 InsuranceProvider @relation(fields: [insuranceId], references: [id], onDelete: Cascade)
+  requiresGuide             Boolean           @default(false)
+  requiresAuthorization     Boolean           @default(false)
+  requiresCard              Boolean           @default(true)
+  authorizationValidityDays Int?
+  billingDeadlineDays       Int? // prazo para faturar depois do atendimento
+  paymentTermDays           Int? // prazo do convênio para pagar depois do faturamento
+  requiredDocuments         String[]          @default([])
+  notes                     String?
+  updatedAt                 DateTime          @updatedAt
 }
 
 model Patient {
@@ -363,6 +458,8 @@ model Patient {
   // Observações importantes exibidas em destaque ao abrir a ficha
   alerts        String?
   consentLgpdAt DateTime?
+  // Cadastro iniciado no agendamento, só com os dados básicos: falta completar a ficha
+  incomplete    Boolean            @default(false)
   // Inativo: some das buscas e do agendamento, mas a ficha e o histórico são mantidos
   active        Boolean            @default(true)
   // Código do paciente no sistema anterior (preenchido pela importação de planilhas)
@@ -435,63 +532,72 @@ model CareAssignment {
 }
 
 model Appointment {
-  id                String              @id @default(cuid())
-  patient           Patient             @relation(fields: [patientId], references: [id])
-  patientId         String
-  professional      Professional        @relation(fields: [professionalId], references: [id])
-  professionalId    String
-  room              Room                @relation(fields: [roomId], references: [id])
-  roomId            String
-  service           Service             @relation(fields: [serviceId], references: [id])
-  serviceId         String
-  insurance         InsuranceProvider?  @relation(fields: [insuranceId], references: [id])
-  insuranceId       String?
-  startsAt          DateTime
-  endsAt            DateTime
-  status            AppointmentStatus   @default(AGENDADO)
-  kind              AppointmentKind     @default(REGULAR)
-  priceCents        Int
-  notes             String?
+  id                 String              @id @default(cuid())
+  patient            Patient             @relation(fields: [patientId], references: [id])
+  patientId          String
+  professional       Professional        @relation(fields: [professionalId], references: [id])
+  professionalId     String
+  room               Room                @relation(fields: [roomId], references: [id])
+  roomId             String
+  service            Service             @relation(fields: [serviceId], references: [id])
+  serviceId          String
+  insurance          InsuranceProvider?  @relation(fields: [insuranceId], references: [id])
+  insuranceId        String?
+  startsAt           DateTime
+  endsAt             DateTime
+  status             AppointmentStatus   @default(AGENDADO)
+  kind               AppointmentKind     @default(REGULAR)
+  priceCents         Int
+  notes              String?
+  // Encaixe autorizado por cima de outro horário ou de um bloqueio: fica fora da trava de sobreposição
+  overbooked         Boolean             @default(false)
+  overbookedBy       String? // quem autorizou
+  overbookReason     String?
+  // Confirmação de presença: quando, por quem e por qual canal
+  confirmedAt        DateTime?
+  confirmedBy        User?               @relation(fields: [confirmedById], references: [id])
+  confirmedById      String?
+  confirmationOrigin ConfirmationOrigin?
   // Jornada do atendimento
-  arrivedAt         DateTime?
-  startedAt         DateTime?
-  finishedAt        DateTime?
+  arrivedAt          DateTime?
+  startedAt          DateTime?
+  finishedAt         DateTime?
   // Lembrete da véspera enviado por WhatsApp (marcado na tela "Lembretes de amanhã")
-  reminderSentAt    DateTime?
-  reminderSentBy    String?
+  reminderSentAt     DateTime?
+  reminderSentBy     String?
   // Resposta do paciente pelo link de confirmação (página pública /c/<código>)
-  patientReply      PatientReply?
-  patientReplyAt    DateTime?
+  patientReply       PatientReply?
+  patientReplyAt     DateTime?
   // Pedido de remarcação já tratado pela recepção (some do aviso)
-  replyHandledAt    DateTime?
+  replyHandledAt     DateTime?
   // Pesquisa de satisfação (nota de 0 a 10 pelo link /a/<código>)
-  surveySentAt      DateTime?
-  npsScore          Int?
-  npsComment        String?
-  npsAt             DateTime?
+  surveySentAt       DateTime?
+  npsScore           Int?
+  npsComment         String?
+  npsAt              DateTime?
   // Reagendamento: aponta para o atendimento original
-  rescheduledFrom   Appointment?        @relation("Reschedule", fields: [rescheduledFromId], references: [id])
-  rescheduledFromId String?             @unique
-  rescheduledTo     Appointment?        @relation("Reschedule")
+  rescheduledFrom    Appointment?        @relation("Reschedule", fields: [rescheduledFromId], references: [id])
+  rescheduledFromId  String?             @unique
+  rescheduledTo      Appointment?        @relation("Reschedule")
   // Compensação de falta: o encaixe aponta para a falta que ele repõe
-  compensates       Appointment?        @relation("Compensation", fields: [compensatesId], references: [id])
-  compensatesId     String?             @unique
-  compensatedBy     Appointment?        @relation("Compensation")
+  compensates        Appointment?        @relation("Compensation", fields: [compensatesId], references: [id])
+  compensatesId      String?             @unique
+  compensatedBy      Appointment?        @relation("Compensation")
   // Pacote/autorização de onde a sessão é descontada
-  package           SessionPackage?     @relation(fields: [packageId], references: [id])
-  packageId         String?
+  package            SessionPackage?     @relation(fields: [packageId], references: [id])
+  packageId          String?
   // Agendamento recorrente: sessões criadas juntas têm o mesmo seriesId
-  seriesId          String?
+  seriesId           String?
   // Fechamento de pagamento do profissional que já incluiu este atendimento
-  payout            ProfessionalPayout? @relation(fields: [payoutId], references: [id])
-  payoutId          String?
+  payout             ProfessionalPayout? @relation(fields: [payoutId], references: [id])
+  payoutId           String?
   // Recebimentos registrados no check-out
-  cashEntries       CashEntry[]
+  cashEntries        CashEntry[]
   // Evolução/registro clínico deste atendimento (um por atendimento)
-  clinicalNote      ClinicalNote?
-  exams             Exam[]
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
+  clinicalNote       ClinicalNote?
+  exams              Exam[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
   @@index([startsAt])
   @@index([patientId, startsAt])

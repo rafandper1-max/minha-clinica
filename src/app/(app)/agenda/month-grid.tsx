@@ -2,7 +2,7 @@
 import { fmtHM, WEEKDAY_SHORT, type ColorBy } from "@/lib/calendar";
 import { eventColor } from "./colors";
 import { StatusIcon } from "./time-grid";
-import type { CalEvent } from "./types";
+import type { CalBlock, CalEvent } from "./types";
 
 const MAX_PER_DAY = 4;
 
@@ -11,6 +11,7 @@ export function MonthGrid(props: {
   month: string; // YYYY-MM
   today: string;
   events: CalEvent[];
+  blocks: CalBlock[];
   colorBy: ColorBy;
   onDay: (date: string) => void;
   onOpen: (e: CalEvent) => void;
@@ -27,6 +28,7 @@ export function MonthGrid(props: {
         {props.days.map((d) => {
           const list = (byDay.get(d) ?? []).sort((a, b) => a.startMin - b.startMin);
           const out = !d.startsWith(props.month);
+          const blocked = props.blocks.filter((b) => b.days.some((x) => x.date === d));
           const active = list.filter((e) => e.status !== "CANCELADO");
           return (
             <div
@@ -46,6 +48,11 @@ export function MonthGrid(props: {
                 </span>
                 {active.length > 0 && <span className="text-[11px] text-gray-500">{active.length} atend.</span>}
               </div>
+              {blocked.length > 0 && (
+                <p className="mb-0.5 truncate rounded bg-gray-200 px-1 text-[11px] text-gray-600" title={blocked.map((b) => `${b.who}: ${b.reason}`).join("\n")}>
+                  🔒 {blocked.length === 1 ? `${blocked[0].reason} · ${blocked[0].who}` : `${blocked.length} bloqueios`}
+                </p>
+              )}
               <div className="space-y-0.5">
                 {list.slice(0, MAX_PER_DAY).map((e) => (
                   <button

@@ -3,22 +3,27 @@ import { SectionTabs } from "@/components/section-tabs";
 import { agendaTabs } from "@/lib/navigation";
 import { db } from "@/lib/db";
 import { appointmentScope, patientScope, requireUser } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { can, canSchedule } from "@/lib/permissions";
+import { ORIGIN_CONFIRM_LABEL } from "@/lib/attendance";
+import { splitByDay } from "@/lib/availability";
+import { isParticular } from "@/lib/pricing";
+import { getOperationSettings } from "@/lib/settings";
+import { arrivalLink } from "@/lib/whatsapp";
 import { getClient } from "@/lib/branding";
-import { dayRangeSP, fmtDate, fmtDay, fmtTime, todaySP } from "@/lib/format";
-import { parseHM, spDateOf, spMinutesOf, viewRange, type CalendarView, type ColorBy, type GroupBy } from "@/lib/calendar";
+import { dayRangeSP, fmtDate, fmtDateTime, fmtDay, fmtTime, todaySP } from "@/lib/format";
+import { fmtHM, parseHM, spDateOf, spMinutesOf, viewRange, type CalendarView, type ColorBy, type GroupBy } from "@/lib/calendar";
 import { formatCpf } from "@/lib/cpf";
 import { pickWhatsApp } from "@/lib/whatsapp";
 import { formatPhone } from "@/lib/contacts";
 import { CalendarBoard } from "./calendar-board";
-import { PACKAGE_APPTS, packageBalance } from "@/lib/packages";
+import { PACKAGE_APPTS, packageBalance, packageLight } from "@/lib/packages";
 
 function packageLine(p: { sessionsTotal: number; noShowConsumes: boolean; origin: string; authorization: string | null; plan: { name: string } | null } & { appointments: Parameters<typeof packageBalance>[2] }) {
   const b = packageBalance(p.sessionsTotal, p.noShowConsumes, p.appointments);
   const name = p.plan?.name ?? (p.origin === "CONVENIO" ? `Autorização do convênio${p.authorization ? ` nº ${p.authorization}` : ""}` : "Pacote");
   return `${name} · ${b.used} usada(s), ${b.scheduled} agendada(s), ${b.available} livre(s) de ${b.total}`;
 }
-import type { CalendarProps, CalEvent } from "./types";
+import type { CalBlock, CalendarProps, CalEvent } from "./types";
 
 export const metadata = { title: "Agenda" };
 
@@ -48,11 +53,11 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
   const filterProf = ownOnly ? (user.professional?.id ?? "") : (sp.prof ?? "");
   const filterRoom = sp.sala ?? "";
 
-  const [rooms, professionals, specialties, appts] = await Promise.all([
+  const [rooms, professionals, specialties, appts, blockRows, limits] = await Promise.all([
     db.room.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     db.professional.findMany({
       where: { active: true, ...(ownOnly ? { id: filterProf || "__nenhum__" } : {}) },
-      include: { specialty: true },
+      include: { specialty: true, workingHours: true },
       orderBy: { name: "asc" },
     }),
     db.specialty.findMany({ orderBy: { name: "asc" } }),
@@ -66,12 +71,24 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
       },
       include: {
         patient: { include: { contacts: true, guardians: true } },
-        professional: { include: { specialty: true } }, room: true, service: true, insurance: true,
+        professional: { include: { specialty: true } }, room: true, service: true, insurance: true, confirmedBy: { select: { name: true } },
         package: { include: { ...PACKAGE_APPTS, plan: true } },
       },
       orderBy: { startsAt: "asc" },
     }),
+    db.scheduleBlock.findMany({
+      where: {
+        removedAt: null, startsAt: { lt: dayRangeSP(to).start }, endsAt: { gt: dayRangeSP(from).start },
+        // Profissional vê os próprios bloqueios, os das salas e os da clínica toda
+        ...(ownOnly || filterProf ? { OR: [{ professionalId: filterProf || "__nenhum__" }, { professionalId: null }] } : {}),
+      },
+      include: { professional: { select: { name: true } }, room: { select: { name: true } } },
+      orderBy: { startsAt: "asc" },
+    }),
+    getOperationSettings(),
   ]);
+  const expired = (d: Date | null) => !!d && d.toISOString().slice(0, 10) < today;
+  const seesAll = can(user.role, "schedule:write");
 
   const confirmLink = await confirmLinkBuilder();
   const events: CalEvent[] = appts.map((a) => {
@@ -105,8 +122,30 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
       phoneTo: wa?.to ?? null,
       seriesId: a.seriesId,
       packageLabel: a.package ? packageLine(a.package) : null,
+      packageLight: a.package ? packageLight(packageBalance(a.package.sessionsTotal, a.package.noShowConsumes, a.package.appointments), limits, expired(a.package.expiresOn)) : null,
+      overbooked: a.overbooked,
+      overbookInfo: a.overbookedBy ? `autorizado por ${a.overbookedBy}${a.overbookReason ? `: ${a.overbookReason}` : ""}` : null,
+      confirmation: a.confirmedAt && a.confirmationOrigin
+        ? [fmtDateTime(a.confirmedAt), ORIGIN_CONFIRM_LABEL[a.confirmationOrigin], a.confirmedBy?.name].filter(Boolean).join(" · ")
+        : null,
+      notifyProfessional: seesAll && a.arrivedAt && !a.startedAt && a.professional.phone
+        ? arrivalLink(a.professional.phone, { paciente: a.patient.name, hora: fmtHM(startMin), sala: a.room.name })
+        : null,
       confirmLink: confirmLink(a.id),
       patientReply: a.replyHandledAt ? null : a.patientReply,
+    };
+  });
+
+  const blocks: CalBlock[] = blockRows.map((b) => {
+    const days = splitByDay(b.startsAt, b.endsAt);
+    const allDay = days.every((d) => d.startMin === 0 && d.endMin === 24 * 60);
+    return {
+      id: b.id, professionalId: b.professionalId, roomId: b.roomId, reason: b.reason,
+      who: b.professional?.name ?? b.room?.name ?? "Clínica toda",
+      startDate: days[0].date, startTime: fmtHM(spMinutesOf(b.startsAt)),
+      endDate: allDay ? days[days.length - 1].date : spDateOf(b.endsAt), endTime: fmtHM(spMinutesOf(b.endsAt)),
+      allDay, series: !!b.seriesId, createdBy: b.createdByName, updatedBy: b.updatedByName,
+      days: days.filter((d) => d.date >= from && d.date < to),
     };
   });
 
@@ -118,7 +157,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
     end = Math.max(end, Math.ceil(e.endMin / 60) * 60);
   }
 
-  const canWrite = can(user.role, "schedule:write");
+  const canWrite = canSchedule(user.role) && (seesAll || !!user.professional?.active);
   let form: CalendarProps["form"] = null;
   if (canWrite) {
     const [patients, services, providers] = await Promise.all([
@@ -139,7 +178,10 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
       orderBy: { startsOn: "asc" },
     });
     const ref = sp.compensa ?? sp.reagenda;
-    const refAppt = ref ? await db.appointment.findUnique({ where: { id: ref } }) : null;
+    const refAppt = ref ? await db.appointment.findFirst({ where: { id: ref, ...appointmentScope(user) } }) : null;
+    const managers = can(user.role, "schedule:overbook")
+      ? null
+      : (await db.user.findMany({ where: { active: true, role: { in: ["PROPRIETARIO", "ADMINISTRADOR"] } }, select: { name: true }, orderBy: { name: "asc" } })).map((u) => u.name);
     form = {
       patients: patients.map((p) => ({
         id: p.id,
@@ -152,18 +194,21 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
           p.birthDate && `nasc. ${fmtDay(p.birthDate)}`,
         ].filter(Boolean).join(" · "),
       })),
-      canCreatePatient: can(user.role, "patients:write"),
+      canCreatePatient: canWrite,
+      overbookManagers: managers,
       services: services.map((s) => ({ id: s.id, name: `${s.name} · ${s.specialty.name} (${s.durationMin} min)`, durationMin: s.durationMin, specialty: s.specialty.name })),
-      providers: providers.map((p) => ({ id: p.id, name: p.name })),
+      providers: providers.filter((p) => !isParticular(p.name)).map((p) => ({ id: p.id, name: p.name })),
       packages: openPackages.flatMap((p) => {
         const b = packageBalance(p.sessionsTotal, p.noShowConsumes, p.appointments);
         const expires = p.expiresOn ? p.expiresOn.toISOString().slice(0, 10) : null;
-        if (b.available === 0 || (expires && expires < today)) return [];
+        const isExpired = expired(p.expiresOn);
+        // Pacote antigo sem saldo não aparece se o paciente já tem outro mais novo do mesmo serviço
+        if ((b.available === 0 || isExpired) && openPackages.some((x) => x.patientId === p.patientId && x.serviceId === p.serviceId && x.createdAt > p.createdAt)) return [];
         const name = p.plan?.name ?? (p.origin === "CONVENIO" ? `Autorização ${p.insurance?.name ?? "convênio"}${p.authorization ? ` nº ${p.authorization}` : ""}` : `Pacote ${p.service.name}`);
         return [{
           id: p.id, patientId: p.patientId, serviceId: p.serviceId, professionalId: p.professionalId, insuranceId: p.insuranceId,
           label: `${name} · ${b.available} livre(s) de ${b.total}${expires ? ` · vence ${fmtDay(p.expiresOn!)}` : ""}`,
-          available: b.available, total: b.total, expiresOn: expires,
+          available: isExpired ? 0 : b.available, total: b.total, expiresOn: expires, light: packageLight(b, limits, isExpired), expired: isExpired,
         }];
       }),
       // ?novo=1 (atalho da busca rápida e do Hoje) abre o "Novo agendamento" direto
@@ -190,6 +235,9 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<S
     view, date, today, groupBy, colorBy, filterProf: ownOnly ? "" : filterProf, filterRoom, showCancelled, days,
     hours: { start, end, step: cfg.intervaloMin, showSat: cfg.sabado, showSun: cfg.domingo },
     events,
+    blocks,
+    hoursByProfessional: Object.fromEntries(professionals.filter((p) => p.workingHours.length).map((p) => [p.id, p.workingHours.map((h) => ({ weekday: h.weekday, startMin: h.startMin, endMin: h.endMin }))])),
+    ownOnly: !seesAll,
     professionals: professionals.map((p) => ({ id: p.id, name: p.name, color: p.color, sub: p.specialty.name })),
     rooms: rooms.map((r) => ({ id: r.id, name: r.name, sub: r.description ?? undefined })),
     specialties: specialties.map((s) => ({ id: s.id, name: s.name, color: s.color })),

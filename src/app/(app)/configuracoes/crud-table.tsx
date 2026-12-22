@@ -7,7 +7,7 @@ import type { SetupState } from "../actions/setup";
 export type FieldDef = {
   name: string;
   label: string;
-  type?: "text" | "email" | "number" | "money" | "color" | "select" | "textarea";
+  type?: "text" | "email" | "number" | "money" | "color" | "select" | "textarea" | "checks";
   options?: { value: string; label: string }[];
   required?: boolean;
   help?: string;
@@ -176,13 +176,32 @@ function EditDialog(props: {
       <form onSubmit={keepValues(action)} className="grid gap-3 sm:grid-cols-2">
         {props.id && <input type="hidden" name="id" value={props.id} />}
         {props.fields.filter(visible).map((f) => (
-          <div key={f.name} className={f.wide || f.type === "textarea" ? "sm:col-span-2" : ""}>
+          <div key={f.name} className={f.wide || f.type === "textarea" || f.type === "checks" ? "sm:col-span-2" : ""}>
             <label className="label" htmlFor={`f-${f.name}`}>{f.label}{f.required && " *"}</label>
             {f.type === "select" ? (
               <select className="input" id={`f-${f.name}`} name={f.name} value={vals[f.name]} onChange={(e) => set(f.name, e.target.value)} required={f.required}>
                 {!f.required && <option value="">—</option>}
                 {f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
+            ) : f.type === "checks" ? (
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <input type="hidden" name={f.name} value={vals[f.name]} />
+                {f.options?.map((o) => {
+                  const on = vals[f.name].split(",").includes(o.value);
+                  return (
+                    <label key={o.value} className="flex items-center gap-1.5">
+                      <input
+                        type="checkbox" checked={on}
+                        onChange={() => {
+                          const cur = vals[f.name].split(",").filter(Boolean);
+                          set(f.name, (on ? cur.filter((x) => x !== o.value) : [...cur, o.value]).join(","));
+                        }}
+                      />
+                      {o.label}
+                    </label>
+                  );
+                })}
+              </div>
             ) : f.type === "textarea" ? (
               <textarea className="input" id={`f-${f.name}`} name={f.name} rows={3} value={vals[f.name]} onChange={(e) => set(f.name, e.target.value)} />
             ) : (

@@ -82,3 +82,10 @@ export async function newRecoveryCodesAction(_prev: TwoFactorState, form: FormDa
   await audit(user.id, "novos_codigos_recuperacao", "User", user.id);
   return { ok: true, message: "Novos códigos gerados. Os antigos não valem mais.", codes };
 }
+
+/** Som do aviso de chegada: cada pessoa liga ou desliga o seu. */
+export async function setArrivalSound(on: boolean) {
+  const user = await requireUser();
+  await db.user.update({ where: { id: user.id }, data: { arrivalSound: on } });
+  await audit(user.id, "editar", "User", user.id, { somDeChegada: { de: user.arrivalSound, para: on } });
+}

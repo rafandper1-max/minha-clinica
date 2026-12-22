@@ -3,13 +3,14 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmtHM, shiftDate, viewTitle, weekday, WEEKDAY_SHORT, type CalendarView, type ColorBy, type GroupBy } from "@/lib/calendar";
 import { STATUS_LABEL } from "@/components/status";
-import { STATUS_COLOR } from "./colors";
+import { BLOCK_PATTERN, STATUS_COLOR } from "./colors";
 import { ConfirmMoveDialog, EventDialog, NewAppointmentDialog } from "./dialogs";
+import { BlockDialog, type BlockDraft } from "./block-dialog";
 import { MonthGrid } from "./month-grid";
 import { ListView } from "./list-view";
 import { NEW_APPOINTMENT_EVENT } from "@/components/bottom-nav";
 import { TimeGrid, type Column, type SlotTarget } from "./time-grid";
-import type { CalEvent, CalendarProps } from "./types";
+import type { CalBlock, CalEvent, CalendarProps } from "./types";
 
 type Params = { data: string; v: CalendarView; por: GroupBy; cor: ColorBy; prof: string; sala: string; cancelados: boolean };
 
@@ -41,6 +42,8 @@ export function CalendarBoard(props: CalendarProps) {
     return () => window.removeEventListener(NEW_APPOINTMENT_EVENT, open);
   }, [props.date]);
   const [move, setMove] = useState<null | { ev: CalEvent; target: SlotTarget }>(null);
+  const [blocking, setBlocking] = useState<null | { block?: CalBlock; draft?: BlockDraft }>(null);
+  const closeBlock = useCallback(() => setBlocking(null), []);
   const closeNew = useCallback(() => setNewAt(null), []);
   const closeOpen = useCallback(() => setOpenId(null), []);
   const closeMove = useCallback(() => setMove(null), []);
@@ -93,7 +96,8 @@ export function CalendarBoard(props: CalendarProps) {
           />
           {props.canWrite && props.form && (
             // No celular o "+" fica na barra de baixo
-            <span className="hidden md:inline-flex">
+            <span className="hidden md:inline-flex md:gap-2">
+              <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => setBlocking({ draft: { date: props.date, professionalId: props.filterProf || undefined, roomId: props.filterRoom || undefined } })}>Bloquear</button>
               <button className="btn" onClick={() => setNewAt({ date: props.date })}>+ Agendar</button>
             </span>
           )}
@@ -150,6 +154,7 @@ export function CalendarBoard(props: CalendarProps) {
           month={props.date.slice(0, 7)}
           today={props.today}
           events={props.events}
+          blocks={props.blocks}
           colorBy={props.colorBy}
           onDay={(d) => go({ v: "dia", data: d })}
           onOpen={(e) => setOpenId(e.id)}
@@ -159,6 +164,8 @@ export function CalendarBoard(props: CalendarProps) {
           days={props.days}
           today={props.today}
           events={props.events}
+          blocks={props.blocks}
+          onBlock={(b) => setBlocking({ block: b })}
           colorBy={props.colorBy}
           canWrite={props.canWrite && !!props.form}
           onOpen={(e) => setOpenId(e.id)}
@@ -172,6 +179,8 @@ export function CalendarBoard(props: CalendarProps) {
         <TimeGrid
           columns={columns}
           events={props.events}
+          blocks={props.blocks}
+          onBlock={(b) => setBlocking({ block: b })}
           start={props.hours.start}
           end={props.hours.end}
           step={props.hours.step}
@@ -192,7 +201,10 @@ export function CalendarBoard(props: CalendarProps) {
       {!asList && <Legend {...props} />}
 
       {newAt && props.form && (
-        <NewAppointmentDialog wa={props.wa} form={props.form} professionals={props.professionals} rooms={props.rooms} initial={newAt} onClose={closeNew} />
+        <NewAppointmentDialog wa={props.wa} form={props.form} professionals={props.professionals} rooms={props.rooms} initial={newAt} today={props.today} onClose={closeNew} />
+      )}
+      {blocking && props.canWrite && (!blocking.block || !props.ownOnly || props.professionals.some((p) => p.id === blocking.block!.professionalId)) && (
+        <BlockDialog {...blocking} professionals={props.professionals} rooms={props.rooms} ownOnly={props.ownOnly} onClose={closeBlock} />
       )}
       {opened && (
         <EventDialog ev={opened} wa={props.wa} canWrite={props.canWrite} canAttend={props.canAttend} professionals={props.professionals} rooms={props.rooms} onClose={closeOpen} />
@@ -218,6 +230,7 @@ function buildColumns(props: CalendarProps): Column[] {
         // A bolinha do cabeçalho segue a mesma regra de cor dos cartões e da legenda
         color: props.colorBy === "profissional" ? p.color : props.colorBy === "especialidade" ? props.specialties.find((s) => s.name === p.sub)?.color : undefined,
         match: (e) => e.professionalId === p.id,
+        hours: props.hoursByProfessional[p.id]?.filter((h) => h.weekday === weekday(props.date)),
       }));
   }
   // Semana: uma coluna por dia (sábado/domingo só se a clínica abre ou se houver atendimento)
@@ -236,6 +249,7 @@ function buildColumns(props: CalendarProps): Column[] {
       professionalId: props.filterProf || undefined,
       roomId: props.filterRoom || undefined,
       match: (e) => e.date === d,
+      hours: props.filterProf ? props.hoursByProfessional[props.filterProf]?.filter((h) => h.weekday === weekday(d)) : undefined,
     }));
 }
 
@@ -275,6 +289,8 @@ function Legend(props: CalendarProps) {
         <span><span className="inline-block h-2 w-2 rounded-full bg-violet-500" /> em atendimento</span>
         <span><span className="text-lime-700">✔</span> realizado</span>
         <span><span className="text-rose-600">✖</span> faltou</span>
+        <span><span className="inline-block h-2.5 w-2.5 rounded-sm border-2 border-dashed border-amber-500 align-middle" /> encaixe</span>
+        <span><span className="inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: BLOCK_PATTERN }} /> bloqueado</span>
         {props.canWrite && <span>· clique num horário vazio para agendar · arraste para remarcar</span>}
       </span>
     </div>

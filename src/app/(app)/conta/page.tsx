@@ -5,6 +5,7 @@ import { getClient } from "@/lib/branding";
 import { fmtDate } from "@/lib/format";
 import { openSecret, otpauthUrl } from "@/lib/totp";
 import { cancelTwoFactorSetup, startTwoFactor } from "../actions/account";
+import { SoundForm } from "./sound-form";
 import { PasswordForm } from "./password-form";
 import { ConfirmTwoFactor, ManageTwoFactor } from "./two-factor";
 
@@ -33,6 +34,14 @@ export default async function Conta({ searchParams }: { searchParams: Promise<{ 
         <h2 className="h2">Trocar senha</h2>
         <PasswordForm />
       </section>
+
+      {user.professional?.active && (
+        <section className="card">
+          <h2 className="h2">Aviso de chegada do paciente</h2>
+          <p className="mb-2 text-sm text-gray-600">Quando a recepção registra a chegada, um aviso aparece em qualquer tela do sistema e só sai quando você inicia o atendimento.</p>
+          <SoundForm initial={user.arrivalSound} />
+        </section>
+      )}
 
       <section className="card space-y-3">
         <div className="flex items-center gap-2">
