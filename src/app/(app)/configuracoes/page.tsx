@@ -29,6 +29,10 @@ import { formatPhone } from "@/lib/contacts";
 import { RecordingForm } from "./recording-form";
 import { getRecordingSettings, missingRecordingConfig } from "@/lib/recording/settings";
 import { minutesThisMonth } from "@/lib/recording/service";
+import { AssistantForm } from "./assistant-form";
+import { AssistantSimulator } from "./assistant-simulator";
+import { getAssistantSettings } from "@/lib/assistant/settings";
+import { missingAssistantAi } from "@/lib/assistant/service";
 
 export const metadata = { title: "Configurações" };
 
@@ -43,6 +47,7 @@ const TABS = [
   ["operacao", "Agenda e alertas"],
   ["especialidades", "Especialidades"],
   ["mensagens", "Mensagens WhatsApp"],
+  ["secretaria", "Secretária virtual"],
   ["gravacao", "Gravação com IA"],
   ["oportunidades", "Oportunidades"],
 ] as const;
@@ -86,6 +91,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       {tab === "operacao" && <OperationForm {...(await getOperationSettings())} />}
       {tab === "especialidades" && <Specialties />}
       {tab === "mensagens" && <Templates />}
+      {tab === "secretaria" && <Assistant />}
       {tab === "gravacao" && <RecordingForm settings={await getRecordingSettings()} missing={missingRecordingConfig()} usedMinutes={await minutesThisMonth()} />}
       {tab === "oportunidades" && <div className="space-y-4"><GrowthSettingsForm {...(await getGrowthSettings())} /><WaitlistRulesForm rules={await getWaitlistRules()} /></div>}
     </div>
@@ -444,6 +450,21 @@ async function Templates() {
         values: { name: t.name, body: t.body },
       }))}
     />
+    </div>
+  );
+}
+
+async function Assistant() {
+  const [settings, auto, services, insurances] = await Promise.all([
+    getAssistantSettings(),
+    getAutoSettings(),
+    db.service.findMany({ where: { active: true, kind: { not: "PRODUTO" } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.insuranceProvider.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
+  return (
+    <div className="space-y-4">
+      <AssistantForm settings={settings} services={services} insurances={insurances.filter((i) => !isParticular(i.name))} missingAi={missingAssistantAi()} whatsappOn={auto.mode === "ligado"} />
+      <AssistantSimulator />
     </div>
   );
 }

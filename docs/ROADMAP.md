@@ -78,6 +78,7 @@ Detalhes, oportunidades de negócio e preços sugeridos: aba "Plano 2027" do pla
 - Evolução assinada vira imutável (correção por adendo); sigilo da psicologia: só o psicólogo responsável lê
 - Exames: audiometria, PEATE/BERA, processamento auditivo, avaliações neuropsicológicas, laudos externos; arquivo + resultado estruturado + validade + gráfico evolutivo
 - [x] WhatsApp oficial (Meta): confirmação 48 h, 24 h e no dia, por botão, e aviso de chegada ao profissional. Vem desligado ([WHATSAPP-AUTOMATICO.md](WHATSAPP-AUTOMATICO.md))
+- [x] Secretária virtual: marca, remarca, confirma e inclui na lista de espera; funciona sem IA paga. Vem desligada ([SECRETARIA-VIRTUAL.md](SECRETARIA-VIRTUAL.md))
 - WhatsApp oficial: aviso de falta
 - Alertas clínicos: paciente sem retorno, plano terapêutico vencido
 

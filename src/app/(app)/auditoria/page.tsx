@@ -25,7 +25,7 @@ const ACTION_LABEL: Record<string, string> = {
   pagar_fechamento: "pagou", cancelar_fechamento: "cancelou",
   visualizar_prontuario: "abriu o prontuário de", registrar_rascunho: "escreveu rascunho de", registrar_assinar: "registrou e assinou",
   editar_rascunho: "editou rascunho de", editar_assinar: "editou e assinou", assinar: "assinou", descartar_rascunho: "descartou rascunho de", adendo: "acrescentou adendo a",
-  bloquear: "bloqueou a agenda em", desbloquear: "removeu", falta_automatica: "registrou falta automática de", editar_precos: "alterou a tabela de preços de",
+  lista_espera_incluir: "incluiu na lista de espera", bloquear: "bloqueou a agenda em", desbloquear: "removeu", falta_automatica: "registrou falta automática de", editar_precos: "alterou a tabela de preços de",
   paciente_confirmou_link: "(paciente) confirmou pelo link", paciente_pediu_remarcacao: "(paciente) pediu para remarcar",
   conferir_faturamento: "fez a", valor_da_tabela: "aplicou o valor da tabela na", montar_lote: "montou", enviar_lote: "registrou o envio do", cancelar_lote: "cancelou",
   retirar_do_lote: "retirou do lote o", receber_convenio: "registrou recebimento do", estornar_convenio: "estornou recebimento do", tratar_glosa: "tratou a glosa do",
@@ -128,7 +128,7 @@ function Details({ data }: { data: Prisma.JsonValue }) {
   if ("antes" in data && "depois" in data) {
     const a = (data as Record<string, Record<string, unknown>>).antes;
     const d = (data as Record<string, Record<string, unknown>>).depois;
-    return <span>horário: {show(a.startsAt)} → <strong>{show(d.startsAt)}</strong>{a.professionalId !== d.professionalId && " · trocou profissional"}{a.roomId !== d.roomId && " · trocou sala"}</span>;
+    return <span>horário: {show(a.startsAt)} → <strong>{show(d.startsAt)}</strong>{a.professionalId !== d.professionalId && " · trocou profissional"}{a.roomId !== d.roomId && " · trocou sala"}{"origem" in data && ` · ${show(data.origem)}`}</span>;
   }
   const diffs = entries.filter(([, v]) => v && typeof v === "object" && "de" in (v as object) && "para" in (v as object));
   if (diffs.length) {

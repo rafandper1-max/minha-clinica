@@ -929,8 +929,38 @@ model InboundMessage {
   // Fila da recepção: o que o sistema resolveu sozinho já entra tratado
   handledAt     DateTime?
   handledBy     String?
+  // Por que a secretária virtual passou a conversa para a recepção
+  handoffReason String?
+  // Sinal de risco à vida ou violência: aparece primeiro na fila
+  urgent        Boolean       @default(false)
 
   @@index([handledAt, receivedAt])
+  @@index([from, receivedAt])
+}
+
+// Ponto em que está a conversa da secretária virtual com cada número (sem o nono dígito)
+model AssistantSession {
+  phone     String    @id
+  state     Json
+  // Uma mensagem por vez: quem pega a conversa marca até quando
+  busyUntil DateTime?
+  // Limites por dia (AAAA-MM-DD em São Paulo)
+  day       String
+  replies   Int       @default(0)
+  bookings  Int       @default(0)
+  updatedAt DateTime  @updatedAt
+}
+
+// Textos enviados na conversa pela secretária virtual (os da recepção continuam no WhatsApp e na auditoria)
+model AssistantReply {
+  id        String   @id @default(cuid())
+  phone     String
+  text      String
+  // Preenchido se a Meta não aceitou
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@index([phone, createdAt])
 }
 
 enum SignerRole {

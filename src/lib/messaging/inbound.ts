@@ -8,6 +8,9 @@ import { canAnswer } from "../patient-reply";
 import { cloudConfig, sendText } from "./cloud-api";
 import { classifyReply, phoneKey, type Intent } from "./policy";
 import { getAutoSettings } from "./settings";
+import { patientsByPhone } from "./phone-owners";
+import { attend, conversationOpen } from "../assistant/service";
+import { readIntent } from "../assistant/policy";
 
 /** Avisos que a Meta manda para /api/whatsapp/webhook: respostas dos pacientes e situação das mensagens enviadas. */
 
@@ -38,16 +41,6 @@ async function targetAppointment(m: MetaMessage): Promise<string | null> {
   return ids.size === 1 ? [...ids][0] : null;
 }
 
-async function patientsByPhone(from: string): Promise<string[]> {
-  const tail = from.slice(-8);
-  const found = await db.patient.findMany({
-    where: { OR: [{ contacts: { some: { value: { endsWith: tail } } } }, { guardians: { some: { phone: { endsWith: tail } } } }] },
-    select: { id: true, contacts: { select: { value: true } }, guardians: { select: { phone: true } } },
-  });
-  const key = phoneKey(from);
-  return found.filter((p) => [...p.contacts.map((c) => c.value), ...p.guardians.map((g) => g.phone ?? "")].some((v) => phoneKey(v) === key)).map((p) => p.id);
-}
-
 /** Grava a resposta no atendimento. Devolve false se ele não aceita mais resposta (já passou, foi cancelado…). */
 async function applyReply(appointmentId: string, intent: "CONFIRMOU" | "REMARCAR"): Promise<boolean> {
   const appt = await db.appointment.findUnique({ where: { id: appointmentId } });
@@ -76,14 +69,16 @@ export async function handleMessage(m: MetaMessage, reply = sendText): Promise<v
   const cited = quoted && quoted.kind !== "CHEGADA" ? quoted : null;
   // Respondeu a um aviso antigo e o horário já mudou: a pessoa viu outra data, então quem decide é a recepção
   const outdated = !!cited && !cited.key.endsWith(cited.appointment.startsAt.toISOString());
-  const appointmentId = tapped ? readConfirmToken(tapped[2]) : (cited?.appointmentId ?? (await targetAppointment(m)));
-  const byPhone = await patientsByPhone(m.from);
+  // No meio de uma conversa com a secretária virtual, "sim" responde à pergunta dela, e não ao aviso
+  const talking = !tapped && !cited && (await conversationOpen(m.from));
+  const appointmentId = tapped ? readConfirmToken(tapped[2]) : (cited?.appointmentId ?? (talking ? null : await targetAppointment(m)));
+  const byPhone = (await patientsByPhone(m.from)).map((p) => p.id);
   const appt = appointmentId ? await db.appointment.findUnique({ where: { id: appointmentId }, select: { patientId: true } }) : null;
   const patientId = appt?.patientId ?? (byPhone.length === 1 ? byPhone[0] : null);
 
   // Gravar antes de agir: se algo falhar depois, a mensagem fica na fila da recepção em vez de sumir
   const row = await db.inboundMessage
-    .create({ data: { providerId: m.id, from: m.from, text, intent, patientId, appointmentId: appt ? appointmentId : null } })
+    .create({ data: { providerId: m.id, from: m.from, text, intent, patientId, appointmentId: appt ? appointmentId : null, urgent: readIntent(text) === "URGENCIA" } })
     .catch((e: { code?: string }) => {
       if (e.code === "P2002") return null; // a Meta reenvia o mesmo aviso
       throw e;
@@ -97,9 +92,21 @@ export async function handleMessage(m: MetaMessage, reply = sendText): Promise<v
     for (const id of byPhone) await audit(null, "avisos_automaticos_desligados", "Patient", id, { origem: "WhatsApp" });
     done = true;
   }
+  const live = (await getAutoSettings()).mode === "ligado";
+  if (live && (!done || intent === "REMARCAR")) {
+    const r = await attend(m.from, { id: row.id, text, media: !m.text && !m.button && !m.interactive, rescheduleId: done ? appointmentId : null }, reply);
+    if (r.answered) {
+      await db.inboundMessage.update({ where: { id: row.id }, data: { handledAt: new Date(), handledBy: "Secretária virtual" } });
+      return;
+    }
+    if (r.reason) {
+      await db.inboundMessage.update({ where: { id: row.id }, data: { handoffReason: r.reason, ...(r.urgent ? { urgent: true } : {}) } });
+      return;
+    }
+  }
   if (!done) return;
   await db.inboundMessage.update({ where: { id: row.id }, data: { handledAt: new Date(), handledBy: "Automático" } });
-  if ((await getAutoSettings()).mode === "ligado") await reply(m.from, ACK[intent]!);
+  if (live) await reply(m.from, ACK[intent]!);
 }
 
 const BEFORE: Record<string, { to: MessageStatus; from: MessageStatus[] }> = {
