@@ -3,6 +3,7 @@
  * (as 2 semanas anteriores, a atual e as 2 seguintes), com todos os status da jornada.
  *
  *   npx tsx prisma/demo-data.ts            cria (ou recria) os dados fictícios
+ *   npx tsx prisma/demo-data.ts --financeiro   só (re)cria o financeiro fictício de jan/2026 a mar/2027, sem mexer em pacientes nem na agenda
  *   npx tsx prisma/demo-data.ts --limpar   apaga só os dados fictícios
  *
  * Tudo o que este script cria é marcado: pacientes com código "DEMO-…", profissionais e convênios
@@ -16,6 +17,7 @@ import { PrismaClient, type AppointmentStatus, type Council, type PayModel, type
 import { ClientConfigSchema } from "../src/lib/client-config";
 import { addDays, spDateTime, todaySP } from "../src/lib/format";
 import { nextOpenDay, weekStart, weekday } from "../src/lib/calendar";
+import { criarFinanceiro, limparFinanceiro } from "./demo-finance";
 
 const db = new PrismaClient();
 const TAG = " (fictício)";
@@ -33,6 +35,7 @@ const rnd = () => {
 const pick = <T,>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)];
 
 async function limpar() {
+  await limparFinanceiro(db);
   const patients = await db.patient.findMany({ where: { legacyCode: { startsWith: CODE } }, select: { id: true } });
   const pros = await db.professional.findMany({ where: { name: { endsWith: TAG } }, select: { id: true } });
   const pIds = patients.map((p) => p.id);
@@ -101,16 +104,27 @@ const busy = new Map<string, Slot[]>();
 const isFree = (key: string, s: Slot) => !(busy.get(key) ?? []).some((b) => b.start < s.end && s.start < b.end);
 const take = (key: string, s: Slot) => busy.set(key, [...(busy.get(key) ?? []), s]);
 
-async function criar() {
-  const slug = process.env.CLIENTE ?? "_modelo";
-  const cfg = ClientConfigSchema.parse(JSON.parse(fs.readFileSync(path.join(process.cwd(), "clientes", slug, "cliente.json"), "utf8")));
-
+/** Trava: com pacientes reais no banco, só continua com --forcar. */
+async function conferirBancoDeTeste() {
   const real = await db.patient.count({ where: { NOT: [{ legacyCode: { startsWith: CODE } }, { name: { contains: "(demo)" } }] } });
   if (real > 0 && !args.has("--forcar")) {
     console.error(`Este banco já tem ${real} paciente(s) que não são fictícios. Por segurança, nada foi feito.`);
     console.error("Se for mesmo uma instalação de teste, rode de novo com --forcar.");
     process.exit(1);
   }
+}
+
+async function financeiro() {
+  await conferirBancoDeTeste();
+  const f = await criarFinanceiro(db);
+  console.log(`Financeiro fictício (jan/2026 a mar/2027): ${f.entries} lançamentos e ${f.payouts} fechamentos de profissionais.`);
+}
+
+async function criar() {
+  const slug = process.env.CLIENTE ?? "_modelo";
+  const cfg = ClientConfigSchema.parse(JSON.parse(fs.readFileSync(path.join(process.cwd(), "clientes", slug, "cliente.json"), "utf8")));
+
+  await conferirBancoDeTeste();
   await limpar(); // recriar do zero: as datas acompanham o dia de hoje
 
   const specialties = await db.specialty.findMany({ where: { active: true }, include: { services: { where: { active: true } } } });
@@ -338,8 +352,10 @@ async function criar() {
 
   const pront = await prontuarioFicticio(patients.map((p) => p.id), now);
 
+  const fin = await criarFinanceiro(db);
   console.log(`Criados: ${patients.length} pacientes fictícios, ${pros.length} profissionais fictícios e ${count} atendimentos`);
   console.log(`Prontuário: ${pront.notes} anotações de atendimento e ${pront.exams} exames fictícios.`);
+  console.log(`Financeiro: ${fin.entries} lançamentos e ${fin.payouts} fechamentos fictícios (jan/2026 a mar/2027).`);
   console.log(`(de ${addDays(firstMonday, 0)} a ${addDays(firstMonday, 34)}; lembretes para ${reminderDay}).`);
 }
 
@@ -471,6 +487,6 @@ async function prontuarioFicticio(patientIds: string[], now: Date) {
   return { notes, exams };
 }
 
-(args.has("--limpar") ? limpar() : criar())
+(args.has("--limpar") ? limpar() : args.has("--financeiro") ? financeiro() : criar())
   .catch((e) => { console.error(e); process.exitCode = 1; })
   .finally(() => db.$disconnect());
