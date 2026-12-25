@@ -155,17 +155,18 @@ async function criar() {
     pros.push({ ...pro, services: s.services, home: rooms.find((r) => p.room.test(r.name)) ?? rooms[i % rooms.length] });
   }
 
-  // Convênios: os já cadastrados mais dois fictícios
-  for (const n of ["Saúde Mais", "Vida Plena"]) await db.insuranceProvider.create({ data: { name: n + TAG } });
+  // Convênios: os já cadastrados mais dois fictícios (um fictício usado por paciente real sobrevive à limpeza)
+  for (const n of ["Saúde Mais", "Vida Plena"]) await db.insuranceProvider.upsert({ where: { name: n + TAG }, create: { name: n + TAG }, update: { active: true } });
   const insurers = (await db.insuranceProvider.findMany({ where: { active: true } })).filter((i) => !/particular/i.test(i.name));
 
   // Tabela de preços e regras do contrato dos convênios fictícios (valores inventados)
   for (const [i, conv] of insurers.filter((x) => x.name.endsWith(TAG)).entries()) {
-    await db.insuranceContract.create({
-      data: { insuranceId: conv.id, requiresAuthorization: i === 0, requiresGuide: true, authorizationValidityDays: 30, billingDeadlineDays: 60, paymentTermDays: 30, requiredDocuments: ["Pedido médico"] },
+    await db.insuranceContract.upsert({
+      where: { insuranceId: conv.id }, update: {},
+      create: { insuranceId: conv.id, requiresAuthorization: i === 0, requiresGuide: true, authorizationValidityDays: 30, billingDeadlineDays: 60, paymentTermDays: 30, requiredDocuments: ["Pedido médico"] },
     });
     const sessions = specialties.flatMap((s) => s.services).filter((s) => s.kind === "SESSAO" || s.kind === "EXAME");
-    for (const s of sessions) await db.insurancePrice.create({ data: { insuranceId: conv.id, serviceId: s.id, priceCents: i === 0 ? 8500 : 7200, maxSessions: 10 } });
+    for (const s of sessions) await db.insurancePrice.upsert({ where: { insuranceId_serviceId: { insuranceId: conv.id, serviceId: s.id } }, update: {}, create: { insuranceId: conv.id, serviceId: s.id, priceCents: i === 0 ? 8500 : 7200, maxSessions: 10 } });
   }
   // Almoço de todos os profissionais fictícios, da semana atual em diante
   const blockMonday = weekStart(todaySP());
