@@ -73,6 +73,7 @@ export async function settleCashEntry(_prev: FinanceState, form: FormData): Prom
   const e = await db.cashEntry.findUnique({ where: { id } });
   if (!e) return { ok: false, message: "Lançamento não encontrado." };
   if (e.payoutId) return { ok: false, message: "Pagamento de profissional: registre pelo fechamento (precisa da aprovação do proprietário)." };
+  if (e.batchId) return { ok: false, message: "Recebimento de convênio: registre pelo lote, em Financeiro › Convênios, para conferir cada atendimento." };
   if (e.status !== "PREVISTO") return { ok: false, message: "Este lançamento não está em aberto." };
   await db.cashEntry.update({ where: { id }, data: { status: "REALIZADO", paidAt: new Date(paidAt), method: method ?? e.method } });
   await audit(user.id, e.type === "ENTRADA" ? "receber" : "pagar", "CashEntry", id, { valor: e.amountCents, data: paidAt });
@@ -85,6 +86,7 @@ export async function cancelCashEntry(id: string): Promise<FinanceState> {
   const e = await db.cashEntry.findUnique({ where: { id } });
   if (!e) return { ok: false, message: "Lançamento não encontrado." };
   if (e.payoutId) return { ok: false, message: "Este lançamento vem de um fechamento de profissional: cancele o fechamento." };
+  if (e.batchId) return { ok: false, message: "Este lançamento vem de um lote de convênio: estorne ou cancele pelo lote." };
   if (e.status === "CANCELADO") return { ok: false, message: "Já está cancelado." };
   await db.cashEntry.update({ where: { id }, data: { status: "CANCELADO" } });
   await audit(user.id, "cancelar", "CashEntry", id, { status: { de: e.status, para: "CANCELADO" }, valor: e.amountCents });

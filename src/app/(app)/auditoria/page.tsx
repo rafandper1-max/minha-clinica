@@ -11,7 +11,7 @@ const ENTITY_LABEL: Record<string, string> = {
   Service: "Serviço", InsuranceProvider: "Convênio", Specialty: "Especialidade", Import: "Importação", MessageTemplate: "Modelo de mensagem", Setting: "Preferência",
   PackagePlan: "Pacote (catálogo)", SessionPackage: "Pacote do paciente", CashEntry: "Lançamento financeiro", WorkLog: "Horas avulsas",
   ProfessionalPayout: "Fechamento de profissional", ClinicalNote: "Registro do prontuário", Exam: "Exame",
-  ScheduleBlock: "Bloqueio de agenda",
+  ScheduleBlock: "Bloqueio de agenda", InsuranceBatch: "Lote de convênio", InsuranceClaim: "Atendimento faturado", BillingCheck: "Conferência antiglosa",
 };
 const ACTION_LABEL: Record<string, string> = {
   criar: "criou", editar: "editou", desativar: "desativou", reativar: "reativou", visualizar: "visualizou",
@@ -27,6 +27,8 @@ const ACTION_LABEL: Record<string, string> = {
   editar_rascunho: "editou rascunho de", editar_assinar: "editou e assinou", assinar: "assinou", descartar_rascunho: "descartou rascunho de", adendo: "acrescentou adendo a",
   bloquear: "bloqueou a agenda em", desbloquear: "removeu", falta_automatica: "registrou falta automática de", editar_precos: "alterou a tabela de preços de",
   paciente_confirmou_link: "(paciente) confirmou pelo link", paciente_pediu_remarcacao: "(paciente) pediu para remarcar",
+  conferir_faturamento: "fez a", valor_da_tabela: "aplicou o valor da tabela na", montar_lote: "montou", enviar_lote: "registrou o envio do", cancelar_lote: "cancelou",
+  retirar_do_lote: "retirou do lote o", receber_convenio: "registrou recebimento do", estornar_convenio: "estornou recebimento do", tratar_glosa: "tratou a glosa do",
   novos_codigos_recuperacao: "gerou novos códigos de recuperação", ativar_2fa: "ativou a verificação em duas etapas", desativar_2fa: "desativou a verificação em duas etapas",
 };
 const FIELD_LABEL: Record<string, string> = {

@@ -17,8 +17,8 @@ describe("menu agrupado", () => {
     }
   });
   it("caixa e financeiro ficam juntos; secretária só vê o caixa", () => {
-    expect(tabs("PROPRIETARIO", "financeiro")).toEqual(["caixa", "fluxo", "lancamentos", "profissionais", "receita-saude"]);
-    expect(tabs("ADMINISTRADOR", "financeiro")).toEqual(["caixa", "fluxo", "lancamentos", "profissionais", "receita-saude"]);
+    expect(tabs("PROPRIETARIO", "financeiro")).toEqual(["caixa", "fluxo", "lancamentos", "convenios", "profissionais", "receita-saude"]);
+    expect(tabs("ADMINISTRADOR", "financeiro")).toEqual(["caixa", "fluxo", "lancamentos", "convenios", "profissionais", "receita-saude"]);
     const sec = navItems({ role: "SECRETARIA" }).find((i) => i.key === "financeiro");
     expect(sec?.label).toBe("Caixa");
     expect(sec?.tabs?.map((t) => t.key)).toEqual(["caixa"]);
@@ -45,6 +45,7 @@ describe("menu agrupado", () => {
     expect(activeItem(items, "/oportunidades")).toBe("agenda");
     expect(activeItem(items, "/caixa")).toBe("financeiro");
     expect(activeItem(items, "/financeiro/fechamento/abc")).toBe("financeiro");
+    expect(activeItem(items, "/financeiro/convenios/lote/abc")).toBe("financeiro");
     expect(activeItem(items, "/pacientes/abc/prontuario")).toBe("pacientes");
   });
 });

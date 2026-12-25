@@ -235,7 +235,7 @@ async function Entries({ sp, today, canWrite }: { sp: Search; today: string; can
                       {late && <span className="ml-1 text-red-700">vencido</span>}
                     </td>
                     <td className="whitespace-nowrap">
-                      {canWrite && e.status === "PREVISTO" && <EntryActions id={e.id} type={e.type} today={today} fromPayout={!!e.payoutId} />}
+                      {canWrite && e.status === "PREVISTO" && <EntryActions id={e.id} type={e.type} today={today} fromPayout={!!e.payoutId} batchId={e.batchId} />}
                     </td>
                   </tr>
                 );

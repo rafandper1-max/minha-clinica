@@ -31,6 +31,7 @@ export function financeTabs(role: Role): NavTab[] {
       ? [
           { key: "fluxo", href: "/financeiro?aba=fluxo", label: "Fluxo de caixa" },
           { key: "lancamentos", href: "/financeiro?aba=lancamentos", label: "Contas a pagar e receber" },
+          { key: "convenios", href: "/financeiro/convenios", label: "Convênios" },
           { key: "profissionais", href: "/financeiro?aba=profissionais", label: "Pagamento de profissionais" },
           { key: "receita-saude", href: "/financeiro?aba=receita-saude", label: "Receita Saúde e notas" },
         ]
