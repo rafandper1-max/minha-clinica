@@ -8,6 +8,8 @@ import { can } from "@/lib/permissions";
 import { formatPhone } from "@/lib/contacts";
 import { dayRangeSP, fmtDateTime, todaySP } from "@/lib/format";
 import { getAutoSettings } from "@/lib/messaging/settings";
+import { getAssistantSettings } from "@/lib/assistant/settings";
+import { recentConversations } from "@/lib/assistant/service";
 import { resumeAutoMessages } from "../actions/messaging";
 import { ReplyForm } from "./reply-form";
 
@@ -29,9 +31,11 @@ const INTENT: Record<InboundIntent, string> = { CONFIRMOU: "Confirmou", REMARCAR
 export default async function Mensagens() {
   const user = await requireUser("schedule:write");
   const today = dayRangeSP(todaySP());
-  const [auto, inbox, jobs, off, counts] = await Promise.all([
+  const [auto, assistant, chats, inbox, jobs, off, counts] = await Promise.all([
     getAutoSettings(),
-    db.inboundMessage.findMany({ where: { handledAt: null }, orderBy: { receivedAt: "asc" }, take: 100, include: { patient: { select: { id: true, name: true } } } }),
+    getAssistantSettings(),
+    recentConversations(),
+    db.inboundMessage.findMany({ where: { handledAt: null }, orderBy: [{ urgent: "desc" }, { receivedAt: "asc" }], take: 100, include: { patient: { select: { id: true, name: true } } } }),
     db.messageJob.findMany({
       where: { createdAt: { gte: new Date(today.start.getTime() - 3 * 24 * 3600_000) } }, orderBy: { createdAt: "desc" }, take: 200,
       include: { appointment: { select: { startsAt: true, patient: { select: { id: true, name: true } } } } },
@@ -48,6 +52,7 @@ export default async function Mensagens() {
         <h1 className="h1 mb-0">Mensagens automáticas</h1>
         <p className="text-sm text-gray-600">
           {{ desligado: "Desligadas: nenhum aviso é criado nem enviado.", teste: "Modo teste: veja abaixo o que seria enviado. Nada sai.", ligado: "Ligadas: confirmações 48h antes, 24h antes e no dia, conforme as Configurações." }[auto.mode]}{" "}
+          {assistant.mode === "ligada" && live && "A secretária virtual está ligada. "}
           {can(user.role, "setup:write") && <Link className="underline" href="/configuracoes?aba=mensagens">Alterar em Configurações</Link>}
         </p>
       </div>
@@ -72,7 +77,8 @@ export default async function Mensagens() {
                   <span className="ml-2 text-xs font-normal text-gray-500">{formatPhone(m.from)} · {fmtDateTime(m.receivedAt)}</span>
                 </p>
                 <p className="whitespace-pre-wrap break-words text-sm">{m.text}</p>
-                <p className="text-xs text-amber-700">{INTENT[m.intent]}</p>
+                {m.urgent && <p className="mt-1 inline-block rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Urgente: leia agora</p>}
+                <p className="text-xs text-amber-700">{m.handoffReason ?? INTENT[m.intent]}</p>
               </div>
               <ReplyForm id={m.id} canReply={live} />
             </li>
@@ -80,6 +86,36 @@ export default async function Mensagens() {
           {inbox.length === 0 && <li className="py-6 text-center text-sm text-gray-500">Nenhuma mensagem esperando.</li>}
         </ul>
       </section>
+
+      {chats.length > 0 && (
+        <section className="card">
+          <h2 className="h2">Conversas da secretária virtual</h2>
+          <p className="mb-2 text-xs text-gray-600">Últimos 3 dias. Enquanto uma mensagem espera pela recepção, ela não responde àquele número.</p>
+          <ul className="divide-y divide-gray-100">
+            {chats.map((c) => (
+              <li key={c.phone} className="py-2">
+                <details>
+                  <summary className="cursor-pointer text-sm">
+                    <span className="font-medium">{c.name ?? "Número sem cadastro único"}</span>
+                    <span className="ml-2 text-xs text-gray-500">{formatPhone(c.from)} · {fmtDateTime(c.lastAt)}</span>
+                    {c.waiting && <span className="ml-2 text-xs text-amber-700">parou no meio do pedido</span>}
+                  </summary>
+                  <div className="mt-2 space-y-2 rounded bg-gray-50 p-3">
+                    {c.lines.map((l) => (
+                      <div key={l.id} className={`flex ${l.bot ? "justify-end" : ""}`}>
+                        <p className={`max-w-[85%] whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-sm ${l.bot ? "bg-green-100" : "border border-gray-200 bg-white"}`}>
+                          {l.text}
+                          <span className="block text-[11px] text-gray-500">{l.bot ? "Secretária virtual" : "Paciente"} · {fmtDateTime(l.at)}{l.error && <span className="text-red-700"> · não enviada: {l.error}</span>}</span>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="card overflow-x-auto">
         <h2 className="h2">Avisos dos últimos dias</h2>

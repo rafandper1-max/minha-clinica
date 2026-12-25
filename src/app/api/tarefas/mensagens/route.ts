@@ -1,6 +1,7 @@
 import { runMessageQueue } from "@/lib/messaging/dispatcher";
 import { secretMatches } from "@/lib/messaging/cloud-api";
 import { purgeOldTranscripts } from "@/lib/recording/service";
+import { purgeOldConversations } from "@/lib/assistant/service";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -11,5 +12,6 @@ export async function GET(req: Request) {
   if (!secretMatches(given, process.env.CRON_SECRET)) return Response.json({ error: "Não autorizado" }, { status: 401 });
   // Prazo máximo das transcrições das sessões; vale mesmo com as mensagens desligadas
   const transcricoesApagadas = await purgeOldTranscripts();
+  await purgeOldConversations();
   return Response.json({ ...(await runMessageQueue()), transcricoesApagadas });
 }
