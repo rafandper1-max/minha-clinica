@@ -58,3 +58,7 @@ Recebimentos sem CPF de quem pagou aparecem em destaque: complete o cadastro do 
 ## Painel do dono
 
 **Painel** (Proprietário, Administrador, Financeiro e Auditoria) mostra o mês: recebido e a receber, pago e a pagar, resultado do caixa, taxa de faltas e o valor das faltas sem compensação. Mostra também a ocupação das salas na semana, as horas de cada profissional, um mapa de horários ociosos e uma lista do que precisa de decisão (pagamentos esperando aprovação, atendimentos sem recebimento, contas vencidas, pacotes para renovar, pedidos de remarcação). O botão **Mandar resumo no WhatsApp** abre o WhatsApp com o resumo pronto para enviar a quem você escolher.
+
+## Convênios
+
+Conferência antes do faturamento, lotes, recebimentos, glosas e relatórios: ver [CONVENIOS.md](CONVENIOS.md).

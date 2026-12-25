@@ -37,6 +37,7 @@ body {
 .h2 { @apply mb-2 text-base font-semibold; }
 .table { @apply w-full text-sm; }
 .table th { @apply border-b border-gray-200 px-2 py-1.5 text-left text-xs font-medium text-gray-500; }
+.table th.text-right { text-align: right; }
 .table td { @apply border-b border-gray-100 px-2 py-1.5 align-top; }
 .table { font-variant-numeric: tabular-nums; }
 .table tbody tr:hover td { background: #fafbfc; }

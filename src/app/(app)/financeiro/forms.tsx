@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { keepValues } from "@/lib/keep-form";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Modal } from "../agenda/dialogs";
@@ -105,11 +106,12 @@ function NewEntryDialog(props: { today: string; categories: { ENTRADA: readonly 
 
 /* ---------------- Baixa e cancelamento de lançamento ---------------- */
 
-export function EntryActions(props: { id: string; type: "ENTRADA" | "SAIDA"; today: string; fromPayout: boolean }) {
+export function EntryActions(props: { id: string; type: "ENTRADA" | "SAIDA"; today: string; fromPayout: boolean; batchId?: string | null }) {
   const [settling, setSettling] = useState(false);
   const [notice, setNotice] = useState<FinanceState>(null);
   const [pending, start] = useTransition();
   if (props.fromPayout) return <span className="text-[11px] text-gray-400">pelo fechamento</span>;
+  if (props.batchId) return <Link href={`/financeiro/convenios/lote/${props.batchId}`} className="btn-ghost">Abrir lote</Link>;
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <button className="btn-ghost" onClick={() => setSettling(true)}>{props.type === "ENTRADA" ? "Receber" : "Pagar"}</button>

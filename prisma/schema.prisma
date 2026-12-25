@@ -405,6 +405,10 @@ model CashEntry {
   // Check-out: atendimento recebido, quem pagou (para o recibo e o Receita Saúde) e nº do recibo
   appointment    Appointment?        @relation(fields: [appointmentId], references: [id])
   appointmentId  String?
+  // Recebimento de convênio: só muda pela conciliação (previsto do lote ou recebimento registrado)
+  batch          InsuranceBatch?     @relation(fields: [batchId], references: [id])
+  batchId        String?
+  receipt        InsuranceReceipt?
   payerName      String?
   payerCpf       String?
   receiptNo      Int                 @unique @default(autoincrement())
@@ -438,6 +442,7 @@ model InsuranceProvider {
   packages     SessionPackage[]
   prices       InsurancePrice[]
   contract     InsuranceContract?
+  batches      InsuranceBatch[]
 }
 
 // Tabela de preços do convênio: valor, duração e exigências de cada serviço.
@@ -630,6 +635,9 @@ model Appointment {
   clinicalNote       ClinicalNote?
   recording          SessionRecording?
   exams              Exam[]
+  // Faturamento do convênio: conferência antiglosa e item(ns) de lote
+  billingCheck       BillingCheck?
+  claims             InsuranceClaim[]
   messageJobs        MessageJob[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
@@ -771,6 +779,116 @@ model Setting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+// ---------- Faturamento de convênios: antiglosa, lotes e conciliação ----------
+
+enum BatchStatus {
+  ABERTO
+  ENVIADO
+  CANCELADO
+}
+
+enum GlosaStatus {
+  IDENTIFICADA
+  EM_RECURSO
+  ACEITA
+}
+
+// Conferência antes do faturamento: guia, autorização e documentos do atendimento.
+// Campo vazio = vale o que está na autorização (pacote do convênio) do paciente.
+model BillingCheck {
+  appointmentId       String      @id
+  appointment         Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  guideNumber         String?
+  authorizationNumber String?
+  authorizedOn        DateTime?   @db.Date
+  authorizedUntil     DateTime?   @db.Date
+  documents           String[]    @default([]) // documentos exigidos que já estão em mãos
+  billedCents         Int? // valor a faturar, se diferente do valor guardado no atendimento
+  // Pendências amarelas conferidas por uma pessoa (códigos), com o motivo
+  reviewedCodes       String[]    @default([])
+  reviewNote          String?
+  reviewedByName      String?
+  reviewedAt          DateTime?
+  updatedAt           DateTime    @updatedAt
+}
+
+// Lote de faturamento enviado ao convênio
+model InsuranceBatch {
+  id            String             @id @default(cuid())
+  number        Int                @unique @default(autoincrement())
+  insurance     InsuranceProvider  @relation(fields: [insuranceId], references: [id])
+  insuranceId   String
+  status        BatchStatus        @default(ABERTO)
+  sentAt        DateTime?          @db.Date
+  dueDate       DateTime?          @db.Date // data prevista do pagamento
+  protocol      String?
+  notes         String?
+  createdByName String
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  claims        InsuranceClaim[]
+  receipts      InsuranceReceipt[]
+  cashEntries   CashEntry[]
+
+  @@index([insuranceId, status])
+}
+
+// Atendimento dentro de um lote. Um atendimento só pode estar em um lote ativo (índice parcial no banco).
+model InsuranceClaim {
+  id                  String         @id @default(cuid())
+  batch               InsuranceBatch @relation(fields: [batchId], references: [id])
+  batchId             String
+  appointment         Appointment    @relation(fields: [appointmentId], references: [id])
+  appointmentId       String
+  // Retrato do momento do faturamento: mudar a tabela ou a ficha depois não altera o que foi enviado
+  contractedCents     Int
+  billedCents         Int
+  procedureCode       String?
+  guideNumber         String?
+  authorizationNumber String?
+  removedAt           DateTime? // tirado do lote ou lote cancelado: o atendimento volta para "a faturar"
+  glosaCents          Int            @default(0)
+  glosaReason         String?
+  glosaStatus         GlosaStatus?
+  glosaNote           String?
+  payments            ClaimPayment[]
+  createdAt           DateTime       @default(now())
+
+  @@index([batchId])
+  @@index([appointmentId])
+}
+
+// Recebimento de um lote (demonstrativo de pagamento do convênio). Estornar marca canceledAt.
+model InsuranceReceipt {
+  id             String         @id @default(cuid())
+  batch          InsuranceBatch @relation(fields: [batchId], references: [id])
+  batchId        String
+  receivedAt     DateTime       @db.Date
+  totalCents     Int
+  method         String?
+  reference      String?
+  cashEntry      CashEntry?     @relation(fields: [cashEntryId], references: [id])
+  cashEntryId    String?        @unique
+  createdByName  String
+  createdAt      DateTime       @default(now())
+  canceledAt     DateTime?
+  canceledByName String?
+  items          ClaimPayment[]
+
+  @@index([batchId])
+}
+
+model ClaimPayment {
+  id        String           @id @default(cuid())
+  receipt   InsuranceReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  receiptId String
+  claim     InsuranceClaim   @relation(fields: [claimId], references: [id])
+  claimId   String
+  paidCents Int
+
+  @@unique([receiptId, claimId])
 }
 
 // Fila de mensagens automáticas. "key" garante que cada aviso saia no máximo uma vez.
