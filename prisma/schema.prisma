@@ -116,6 +116,34 @@ enum ClinicalNoteKind {
   ALTA
 }
 
+// Mensagem automática (fila de envio pela API oficial do WhatsApp)
+enum MessageKind {
+  CONFIRMACAO_48H
+  CONFIRMACAO_24H
+  CONFIRMACAO_DIA
+  CHEGADA
+}
+
+enum MessageStatus {
+  SIMULADA // modo teste: registrada, não enviada
+  PENDENTE
+  ENVIANDO // reservada por um processo; se ficar assim, o envio é incerto e não se repete sozinho
+  ENVIADA
+  ENTREGUE
+  LIDA
+  FALHOU
+  DESCARTADA // perdeu o sentido antes do envio (cancelou, remarcou, já respondeu)
+}
+
+// O que o sistema entendeu da resposta do paciente
+enum InboundIntent {
+  CONFIRMOU
+  REMARCAR
+  CANCELAR
+  SAIR
+  OUTRO
+}
+
 enum CashType {
   ENTRADA
   SAIDA
@@ -447,41 +475,46 @@ model InsuranceContract {
 }
 
 model Patient {
-  id            String             @id @default(cuid())
-  name          String
-  cpf           String?            @unique
-  rg            String?
-  birthDate     DateTime?          @db.Date
-  email         String?
-  address       String?
-  notes         String?
+  id                String             @id @default(cuid())
+  name              String
+  cpf               String?            @unique
+  rg                String?
+  birthDate         DateTime?          @db.Date
+  email             String?
+  address           String?
+  notes             String?
   // Observações importantes exibidas em destaque ao abrir a ficha
-  alerts        String?
-  consentLgpdAt DateTime?
+  alerts            String?
+  consentLgpdAt     DateTime?
   // Cadastro iniciado no agendamento, só com os dados básicos: falta completar a ficha
-  incomplete    Boolean            @default(false)
+  incomplete        Boolean            @default(false)
   // Inativo: some das buscas e do agendamento, mas a ficha e o histórico são mantidos
-  active        Boolean            @default(true)
+  active            Boolean            @default(true)
   // Código do paciente no sistema anterior (preenchido pela importação de planilhas)
-  legacyCode    String?            @unique
+  legacyCode        String?            @unique
   // Como o paciente conheceu a clínica (lista editável em Configurações): mede o retorno de cada canal
-  source        String?
+  source            String?
   // Último contato ativo da recepção (retorno, pós-avaliação, aniversário): some da fila por 30 dias
-  outreachAt    DateTime?
-  outreachKind  String?
-  outreachBy    String?
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
-  contacts      Contact[]
-  guardians     Guardian[]
-  insurances    PatientInsurance[]
-  appointments  Appointment[]
-  careTeam      CareAssignment[]
-  packages      SessionPackage[]
-  cashEntries   CashEntry[]
-  waitlist      WaitlistEntry[]
-  clinicalNotes ClinicalNote[]
-  exams         Exam[]
+  outreachAt        DateTime?
+  outreachKind      String?
+  outreachBy        String?
+  // Pediu para não receber mensagens automáticas (respondeu SAIR ou avisou a recepção)
+  autoMessagesOffAt DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  contacts          Contact[]
+  guardians         Guardian[]
+  insurances        PatientInsurance[]
+  appointments      Appointment[]
+  careTeam          CareAssignment[]
+  packages          SessionPackage[]
+  cashEntries       CashEntry[]
+  waitlist          WaitlistEntry[]
+  clinicalNotes     ClinicalNote[]
+  exams             Exam[]
+  inbound           InboundMessage[]
+  recordingConsents RecordingConsent[]
+  recordings        SessionRecording[]
 }
 
 model Contact {
@@ -595,7 +628,9 @@ model Appointment {
   cashEntries        CashEntry[]
   // Evolução/registro clínico deste atendimento (um por atendimento)
   clinicalNote       ClinicalNote?
+  recording          SessionRecording?
   exams              Exam[]
+  messageJobs        MessageJob[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
@@ -619,6 +654,8 @@ model WaitlistEntry {
   // Dias da semana aceitos: 1 = segunda … 6 = sábado (vazio = qualquer)
   weekdays       Int[]
   notes          String?
+  // Prioridade dada pela recepção: 0 normal, 1 preferencial, 2 urgente
+  priority       Int            @default(0)
   status         WaitlistStatus @default(AGUARDANDO)
   offeredAt      DateTime?
   createdBy      String?
@@ -652,6 +689,8 @@ model ClinicalNote {
   plan           String?
   confidential   Boolean            @default(false)
   signedAt       DateTime?
+  // Rascunho gerado a partir da gravação da sessão, revisado e assinado pelo profissional
+  aiAssisted     Boolean            @default(false)
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
   addenda        ClinicalAddendum[]
@@ -732,4 +771,119 @@ model Setting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+// Fila de mensagens automáticas. "key" garante que cada aviso saia no máximo uma vez.
+model MessageJob {
+  id            String        @id @default(cuid())
+  key           String        @unique
+  kind          MessageKind
+  appointment   Appointment   @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  appointmentId String
+  to            String
+  toName        String?
+  // Texto equivalente ao modelo aprovado na Meta, para conferência na tela
+  preview       String
+  status        MessageStatus @default(PENDENTE)
+  attempts      Int           @default(0)
+  nextAttemptAt DateTime      @default(now())
+  providerId    String?       @unique
+  error         String?
+  sentAt        DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([appointmentId])
+}
+
+// Mensagens recebidas dos pacientes pela API do WhatsApp
+model InboundMessage {
+  id            String        @id @default(cuid())
+  providerId    String        @unique // id da Meta: a mesma mensagem pode chegar mais de uma vez
+  from          String
+  patient       Patient?      @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  patientId     String?
+  appointmentId String?
+  text          String
+  intent        InboundIntent
+  receivedAt    DateTime      @default(now())
+  // Fila da recepção: o que o sistema resolveu sozinho já entra tratado
+  handledAt     DateTime?
+  handledBy     String?
+
+  @@index([handledAt, receivedAt])
+}
+
+enum SignerRole {
+  PACIENTE
+  RESPONSAVEL
+}
+
+// Termo de gravação da sessão. Vale a decisão mais recente do paciente; o texto assinado fica guardado junto.
+model RecordingConsent {
+  id          String             @id @default(cuid())
+  patient     Patient            @relation(fields: [patientId], references: [id])
+  patientId   String
+  // false = o paciente recusou
+  granted     Boolean
+  fono        Boolean            @default(false)
+  psico       Boolean            @default(false)
+  signerName  String
+  signerRole  SignerRole
+  signedOn    DateTime           @db.Date
+  termVersion Int
+  termText    String
+  collectedBy String
+  createdAt   DateTime           @default(now())
+  revokedAt   DateTime?
+  revokedBy   String?
+  recordings  SessionRecording[]
+
+  @@index([patientId, createdAt])
+}
+
+enum RecordingStatus {
+  GRAVANDO
+  GERANDO
+  FALHOU
+  RASCUNHO
+  CONCLUIDA
+  DESCARTADA
+}
+
+// Gravação de uma sessão. O áudio nunca é guardado: cada trecho vira texto e o texto some na assinatura.
+model SessionRecording {
+  id             String             @id @default(cuid())
+  appointment    Appointment        @relation(fields: [appointmentId], references: [id])
+  appointmentId  String             @unique
+  patient        Patient            @relation(fields: [patientId], references: [id])
+  patientId      String
+  professionalId String
+  authorId       String
+  consent        RecordingConsent   @relation(fields: [consentId], references: [id])
+  consentId      String
+  status         RecordingStatus    @default(GRAVANDO)
+  // Modo teste: nada foi transcrito de verdade
+  simulated      Boolean            @default(false)
+  seconds        Int                @default(0)
+  noteId         String?
+  error          String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  segments       RecordingSegment[]
+
+  @@index([patientId])
+  @@index([createdAt])
+}
+
+model RecordingSegment {
+  id          String           @id @default(cuid())
+  recording   SessionRecording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  recordingId String
+  seq         Int
+  text        String
+  createdAt   DateTime         @default(now())
+
+  @@unique([recordingId, seq])
 }

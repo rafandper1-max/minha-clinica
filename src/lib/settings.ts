@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import type { WhatsAppMode } from "@/lib/whatsapp";
-import { DEFAULT_INACTIVE_DAYS, parseSources, safeReviewUrl } from "@/lib/growth";
+import { DEFAULT_INACTIVE_DAYS, parseSources, parseWaitlistRules, safeReviewUrl, type WaitlistRules } from "@/lib/growth";
 
 /** Preferências da clínica guardadas no banco (editáveis em Configurações). */
 export async function getSetting(key: string): Promise<string | null> {
@@ -48,6 +48,11 @@ export async function getOperationSettings(): Promise<OperationSettings> {
     if (raw != null && raw !== "" && Number.isInteger(n) && n >= def.min && n <= def.max) out[name] = n;
   }
   return out;
+}
+
+/** Pontos de cada critério de prioridade da lista de espera. */
+export async function getWaitlistRules(): Promise<WaitlistRules> {
+  return parseWaitlistRules(await getSetting("espera.regras"));
 }
 
 export type GrowthSettings = { inactiveDays: number; reviewUrl: string | null; sources: string[] };
