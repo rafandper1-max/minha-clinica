@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { audit, changes } from "@/lib/audit";
-import { patientScope, requireUser } from "@/lib/auth";
+import { patientScope, requireScheduler, requireUser } from "@/lib/auth";
+import { createBasicPatient } from "@/lib/patient-registration";
 import { cleanCpf, isValidCpf } from "@/lib/cpf";
 import { normalizeContact } from "@/lib/contacts";
 
@@ -156,7 +157,8 @@ export async function updatePatient(_prev: PatientFormState, form: FormData): Pr
   const i0 = before.insurances[0];
 
   await db.$transaction(async (tx) => {
-    await tx.patient.update({ where: { id }, data: core });
+    // Salvar a ficha completa encerra a pendência do cadastro iniciado na agenda
+    await tx.patient.update({ where: { id }, data: { ...core, incomplete: false } });
     // Contatos: substitui os tipos editados no formulário (outros tipos, como Facebook, ficam)
     await tx.contact.deleteMany({ where: { patientId: id, kind: { in: kinds } } });
     if (newContacts.length) await tx.contact.createMany({ data: newContacts.map((c) => ({ ...c, patientId: id })) });
@@ -195,35 +197,40 @@ export async function togglePatient(form: FormData) {
   revalidatePath("/pacientes");
 }
 
+export type QuickPatientInput = { name: string; phone?: string; cpf?: string; birthDate?: string; guardianName?: string; confirmedNew?: boolean };
 export type QuickPatientResult =
   | { ok: true; id: string; name: string; phone: string | null }
-  | { ok: false; message: string; existing?: { id: string; name: string } };
+  | { ok: false; message: string; existing?: { id: string; name: string; usable: boolean }[]; canForce?: boolean };
+
+const SAME = { cpf: "mesmo CPF", telefone: "mesmo telefone", nome: "mesmo nome" } as const;
 
 /**
- * Cadastro rápido no meio do agendamento: só nome e WhatsApp (o resto da ficha fica para depois).
- * Antes de criar, procura alguém com o mesmo telefone para não duplicar o paciente.
+ * Cadastro iniciado no primeiro agendamento: dados básicos agora, o resto da ficha depois.
+ * Antes de criar, procura ficha com o mesmo CPF, telefone ou nome para não duplicar o paciente.
  */
-export async function quickCreatePatient(name: string, whatsapp: string): Promise<QuickPatientResult> {
-  const user = await requireUser("patients:write");
-  const n = name.trim().replace(/\s+/g, " ");
-  if (n.length < 3) return { ok: false, message: "Informe o nome completo." };
-  const digits = whatsapp.replace(/\D/g, "");
-  if (whatsapp.trim() && digits.length < 10) return { ok: false, message: "WhatsApp com DDD, por exemplo (16) 99999-9999." };
-  const phone = digits ? normalizeContact("WHATSAPP", whatsapp) : null;
-  if (phone) {
-    const same = await db.patient.findFirst({
-      where: {
-        active: true,
-        OR: [{ contacts: { some: { value: { endsWith: phone.slice(-8) } } } }, { guardians: { some: { phone: { endsWith: phone.slice(-8) } } } }],
-      },
-      select: { id: true, name: true },
-    });
-    if (same) return { ok: false, message: `Esse WhatsApp já está na ficha de ${same.name}.`, existing: same };
-  }
-  const patient = await db.patient.create({
-    data: { name: n, contacts: phone ? { create: [{ kind: "WHATSAPP", value: phone }] } : undefined },
+export async function quickCreatePatient(input: QuickPatientInput): Promise<QuickPatientResult> {
+  const { user, ownProfessionalId } = await requireScheduler();
+  const r = await createBasicPatient(input, {
+    userId: user.id, source: "primeiro agendamento", confirmedNew: input.confirmedNew, professionalId: ownProfessionalId,
   });
-  await audit(user.id, "criar", "Patient", patient.id, { origem: "cadastro rápido na agenda" });
-  revalidatePath("/pacientes");
-  return { ok: true, id: patient.id, name: patient.name, phone };
+  if (r.ok) {
+    revalidatePath("/pacientes");
+    return r;
+  }
+  if (!r.duplicates) return r;
+  const canForce = !r.duplicates.some((d) => d.reason === "cpf");
+  if (!ownProfessionalId) {
+    return {
+      ok: false, canForce,
+      message: `${r.message} (${[...new Set(r.duplicates.map((d) => SAME[d.reason]))].join(", ")})`,
+      existing: r.duplicates.map((d) => ({ id: d.id, name: d.active ? d.name : `${d.name} (ficha inativa)`, usable: d.active })),
+    };
+  }
+  // Profissional: só mostra o nome de quem já é paciente dele
+  const mine = await db.patient.findMany({ where: { id: { in: r.duplicates.map((d) => d.id) }, active: true, ...patientScope(user) }, select: { id: true, name: true } });
+  return {
+    ok: false, canForce,
+    message: mine.length ? r.message : `${r.message} Ele é acompanhado por outro profissional: peça à recepção para agendar.`,
+    existing: mine.map((m) => ({ ...m, usable: true })),
+  };
 }

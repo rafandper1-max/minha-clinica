@@ -5,7 +5,12 @@ import { brl, dayRangeSP, fmtDay, fmtTime, todaySP } from "@/lib/format";
 import { spDateOf } from "@/lib/calendar";
 import { StatusBadge } from "@/components/status";
 import { AttendanceButtons } from "@/components/attendance-buttons";
-import { can } from "@/lib/permissions";
+import { can, canSchedule as canScheduleRole } from "@/lib/permissions";
+import { registerLateAbsences } from "@/lib/attendance";
+import { getOperationSettings } from "@/lib/settings";
+import { arrivalLink } from "@/lib/whatsapp";
+import { PACKAGE_APPTS, packageBalance, packageLight } from "@/lib/packages";
+import { LightDot } from "@/components/package-light";
 import { isPrivateCharge } from "@/lib/cashier-rules";
 import { renewalQueue } from "@/lib/renewal-queue";
 import { REPLY_LABEL } from "@/lib/patient-reply";
@@ -22,6 +27,9 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
   const { start, end } = dayRangeSP(today);
   const canCash = can(user.role, "cashier:receive");
   const canSchedule = can(user.role, "schedule:write");
+  const canBook = canScheduleRole(user.role);
+  const limits = await getOperationSettings();
+  await registerLateAbsences(limits.autoAbsenceHours);
   const canPackages = can(user.role, "packages:write");
   const viewer = clinicalViewer(user);
   const proId = viewer?.professionalId ?? null;
@@ -32,6 +40,7 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
         patient: true, professional: true, room: true, service: true,
         cashEntries: { where: { status: "REALIZADO", type: "ENTRADA" }, select: { amountCents: true } },
         clinicalNote: { select: { id: true, signedAt: true } },
+        package: { include: PACKAGE_APPTS },
       },
       orderBy: { startsAt: "asc" },
     }),
@@ -93,7 +102,7 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
           <p className="text-sm text-gray-500">{longDay(today)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {canSchedule && <Link className="btn" href="/agenda?novo=1">+ Agendar</Link>}
+          {canBook && <Link className="btn" href="/agenda?novo=1">+ Agendar</Link>}
           {canNewPatient && <Link className="btn-ghost px-3 py-1.5 text-sm" href="/pacientes/novo">Novo paciente</Link>}
           {can(user.role, "schedule:read") && <Link className="btn-ghost px-3 py-1.5 text-sm" href="/agenda">Ver agenda</Link>}
           {canCash && <Link className="btn-ghost px-3 py-1.5 text-sm" href="/caixa">Caixa</Link>}
@@ -178,14 +187,19 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
           );
           const patient = (
             <>
+              {a.package && <><LightDot light={packageLight(packageBalance(a.package.sessionsTotal, a.package.noShowConsumes, a.package.appointments), limits, !!a.package.expiresOn && a.package.expiresOn.toISOString().slice(0, 10) < today)} /> </>}
               <Link className="font-medium hover:underline" href={`/pacientes/${a.patientId}`}>{a.patient.name}</Link>
+              {a.patient.incomplete && canNewPatient && <Link className="ml-1 rounded bg-amber-50 px-1 text-[10px] text-amber-800" href={`/pacientes/${a.patientId}/editar`}>completar cadastro</Link>}
               {a.kind === "ENCAIXE" && <span className="ml-1 text-xs text-amber-700">encaixe</span>}
               {reply && <span className={`block text-[11px] ${reply === "REMARCAR" ? "font-medium text-amber-700" : "text-green-700"}`}>{REPLY_LABEL[reply]}</span>}
             </>
           );
           const actions = (
             <div className="flex flex-wrap items-center gap-1">
-              {can(user.role, "attendance:update") && <AttendanceButtons appt={a} canCancel={canSchedule} />}
+              {can(user.role, "attendance:update") && <AttendanceButtons appt={a} canCancel={canBook} />}
+              {canSchedule && a.arrivedAt && !a.startedAt && a.professional.phone && ["AGENDADO", "CONFIRMADO"].includes(a.status) && (
+                <a className="btn-ghost border-green-600 text-green-700" target="_blank" rel="noreferrer" href={arrivalLink(a.professional.phone, { paciente: a.patient.name, hora: fmtTime(a.startsAt), sala: a.room.name })}>Avisar profissional</a>
+              )}
               {proId && a.professionalId === proId ? (
                 a.clinicalNote ? (
                   <Link className="btn-ghost" href={`/pacientes/${a.patientId}/prontuario#r-${a.clinicalNote.id}`}>{a.clinicalNote.signedAt ? "Evolução ✓" : "Evolução (rascunho)"}</Link>

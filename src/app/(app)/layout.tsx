@@ -9,7 +9,9 @@ import { MobileMenu } from "@/components/mobile-menu";
 import { BottomNav } from "@/components/bottom-nav";
 import { InstallHint } from "@/components/install-hint";
 import { QuickSearch, type QuickAction } from "@/components/quick-search";
-import { can } from "@/lib/permissions";
+import { can, canSchedule } from "@/lib/permissions";
+import { ArrivalAlert } from "@/components/arrival-alert";
+import { waitingFor } from "@/lib/arrivals";
 import { WhatsAppModeProvider } from "@/components/whatsapp-mode";
 import { getWhatsAppMode } from "@/lib/settings";
 import { logout } from "../login/actions";
@@ -25,7 +27,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Atalhos da busca rápida: só o que o perfil pode usar
   const actions: QuickAction[] = [
     ...(can(user.role, "patients:write") ? [{ href: "/pacientes/novo", label: "Novo paciente", hint: "cadastrar" }] : []),
-    ...(can(user.role, "schedule:write") ? [{ href: "/agenda?novo=1", label: "Novo agendamento", hint: "agendar" }] : []),
+    ...(canSchedule(user.role) ? [{ href: "/agenda?novo=1", label: "Novo agendamento", hint: "agendar" }] : []),
     ...items.flatMap((i) => (i.tabs && i.tabs.length > 1 ? i.tabs.map((t) => ({ href: t.href, label: t.label, hint: i.label })) : [{ href: i.href, label: i.label }])),
     ...account,
   ];
@@ -58,7 +60,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <main className="app-main mx-auto max-w-7xl p-3 sm:p-4">
         <WhatsAppModeProvider mode={await getWhatsAppMode()}>{children}</WhatsAppModeProvider>
       </main>
-      <BottomNav items={items} canSchedule={can(user.role, "schedule:write")} />
+      <BottomNav items={items} canSchedule={canSchedule(user.role)} />
+      {user.professional?.active && <ArrivalAlert initial={await waitingFor(user.professional.id)} sound={user.arrivalSound} />}
     </div>
   );
 }

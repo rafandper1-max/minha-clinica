@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
-import { can, type Capability } from "./permissions";
+import { can, canSchedule, type Capability } from "./permissions";
 import { SESSION_COOKIE, verifySession } from "./session";
 
 export async function currentUser() {
@@ -21,6 +21,18 @@ export async function requireUser(capability?: Capability): Promise<CurrentUser>
   if (!user) redirect("/login");
   if (capability && !can(user.role, capability)) redirect("/?negado=1");
   return user;
+}
+
+/**
+ * Quem mexe na agenda. ownProfessionalId preenchido = só pode agir na própria agenda;
+ * null = secretária, administrador ou proprietário, que agem em todas.
+ */
+export async function requireScheduler(): Promise<{ user: CurrentUser; ownProfessionalId: string | null }> {
+  const user = await requireUser();
+  if (!canSchedule(user.role)) redirect("/?negado=1");
+  if (can(user.role, "schedule:write")) return { user, ownProfessionalId: null };
+  if (!user.professional?.active) redirect("/?negado=1");
+  return { user, ownProfessionalId: user.professional.id };
 }
 
 /** Filtro de pacientes visíveis: profissionais só veem pacientes vinculados a eles. */

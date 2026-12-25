@@ -41,7 +41,7 @@ export default async function Pacientes({ searchParams }: { searchParams: Promis
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">
                     {p.name}
-                    {!p.active && <span className="ml-1 rounded bg-gray-100 px-1 text-[10px] text-gray-500">inativo</span>}
+                    {!p.active && <span className="ml-1 rounded bg-gray-100 px-1 text-[10px] text-gray-500">inativo</span>}{p.incomplete && <span className="ml-1 rounded bg-amber-50 px-1 text-[10px] text-amber-800">cadastro incompleto</span>}
                   </span>
                   <span className="block truncate text-xs text-gray-500">
                     {[phone ? formatPhone(phone.value) : null, p.insurances[0]?.provider.name ?? "Particular"].filter(Boolean).join(" · ")}
@@ -62,7 +62,7 @@ export default async function Pacientes({ searchParams }: { searchParams: Promis
               const phone = p.contacts.find((c) => c.kind === "WHATSAPP" || c.kind === "TELEFONE");
               return (
                 <tr key={p.id}>
-                  <td><Link className="font-medium hover:underline" href={`/pacientes/${p.id}`}>{p.name}</Link>{!p.active && <span className="ml-1 rounded bg-gray-100 px-1 text-[10px] text-gray-500">inativo</span>}</td>
+                  <td><Link className="font-medium hover:underline" href={`/pacientes/${p.id}`}>{p.name}</Link>{!p.active && <span className="ml-1 rounded bg-gray-100 px-1 text-[10px] text-gray-500">inativo</span>}{p.incomplete && <span className="ml-1 rounded bg-amber-50 px-1 text-[10px] text-amber-800">cadastro incompleto</span>}</td>
                   <td>{p.cpf ? formatCpf(p.cpf) : "—"}</td>
                   <td>{phone ? formatPhone(phone.value) : "—"}</td>
                   <td>{p.insurances[0]?.provider.name ?? "Particular"}</td>

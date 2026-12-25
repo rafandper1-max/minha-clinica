@@ -15,7 +15,10 @@ import { PAY_MODEL_LABEL } from "@/lib/payroll";
 import { KIND_LABEL, SCHEDULABLE_KINDS } from "@/lib/catalog";
 import { CrudTable, type FieldDef } from "./crud-table";
 import { WhatsAppModeForm } from "./whatsapp-mode-form";
-import { getGrowthSettings, getWaitlistRules, getWhatsAppMode } from "@/lib/settings";
+import { getGrowthSettings, getOperationSettings, getWaitlistRules, getWhatsAppMode } from "@/lib/settings";
+import { OperationForm } from "./operation-form";
+import { PriceTableForm } from "./price-table";
+import { isParticular } from "@/lib/pricing";
 import { GrowthSettingsForm } from "./growth-form";
 import { WaitlistRulesForm } from "./waitlist-form";
 import { AutoMessagesForm } from "./auto-messages-form";
@@ -36,6 +39,8 @@ const TABS = [
   ["servicos", "Produtos e serviços"],
   ["pacotes", "Pacotes"],
   ["convenios", "Convênios"],
+  ["precos", "Tabela de preços"],
+  ["operacao", "Agenda e alertas"],
   ["especialidades", "Especialidades"],
   ["mensagens", "Mensagens WhatsApp"],
   ["gravacao", "Gravação com IA"],
@@ -45,9 +50,9 @@ type Tab = (typeof TABS)[number][0];
 
 const Dot = ({ color }: { color: string }) => <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: color }} />;
 
-export default async function Configuracoes({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
+export default async function Configuracoes({ searchParams }: { searchParams: Promise<{ aba?: string; convenio?: string }> }) {
   const user = await requireUser("setup:write");
-  const { aba } = await searchParams;
+  const { aba, convenio } = await searchParams;
   const tabs = TABS.filter(([t]) => t !== "usuarios" || can(user.role, "users:manage"));
   const tab: Tab = (tabs.find(([t]) => t === aba)?.[0] ?? tabs[0][0]) as Tab;
   const specialties = await db.specialty.findMany({ orderBy: { name: "asc" } });
@@ -77,6 +82,8 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       {tab === "servicos" && <Services specOptions={specOptions} />}
       {tab === "pacotes" && <Plans />}
       {tab === "convenios" && <Insurances />}
+      {tab === "precos" && <Prices insuranceId={convenio ?? ""} />}
+      {tab === "operacao" && <OperationForm {...(await getOperationSettings())} />}
       {tab === "especialidades" && <Specialties />}
       {tab === "mensagens" && <Templates />}
       {tab === "gravacao" && <RecordingForm settings={await getRecordingSettings()} missing={missingRecordingConfig()} usedMinutes={await minutesThisMonth()} />}
@@ -153,7 +160,7 @@ async function Professionals({ specOptions }: { specOptions: SpecOpts }) {
         { name: "councilNumber", label: "Número do conselho", required: true },
         { name: "specialtyId", label: "Especialidade", type: "select", options: specOptions, required: true },
         { name: "color", label: "Cor na agenda", type: "color" },
-        { name: "phone", label: "WhatsApp do profissional", placeholder: "(16) 99999-1234", help: "Recebe o aviso automático quando o paciente chega." },
+        { name: "phone", label: "WhatsApp do profissional", placeholder: "(16) 99999-9999", help: "Recebe o aviso de chegada do paciente (automático, se ligado, ou pelo botão da recepção)." },
         {
           name: "payModel", label: "Como é pago", type: "select", required: true,
           options: Object.entries(PAY_MODEL_LABEL).map(([value, label]) => ({ value, label })),
@@ -214,7 +221,10 @@ async function Rooms() {
 const SCHEDULABLE: string[] = SCHEDULABLE_KINDS;
 
 async function Services({ specOptions }: { specOptions: SpecOpts }) {
-  const services = await db.service.findMany({ include: { specialty: true }, orderBy: [{ kind: "asc" }, { specialty: { name: "asc" } }, { name: "asc" }] });
+  const [services, rooms] = await Promise.all([
+    db.service.findMany({ include: { specialty: true }, orderBy: [{ kind: "asc" }, { specialty: { name: "asc" } }, { name: "asc" }] }),
+    db.room.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+  ]);
   return (
     <CrudTable
       title="Produtos e serviços"
@@ -230,6 +240,10 @@ async function Services({ specOptions }: { specOptions: SpecOpts }) {
         { name: "price", label: "Preço (R$)", type: "money", required: true },
         { name: "tussCode", label: "Código TUSS", help: "Opcional; usado no faturamento de convênios." },
         { name: "nbsCode", label: "Código NBS (nota fiscal)", help: "Código do serviço na NFS-e nacional. Confirme com o contador: é ele que garante a redução de 60% de IBS/CBS para serviços de saúde." },
+        {
+          name: "roomIds", label: "Salas indicadas", type: "checks", options: rooms.map((x) => ({ value: x.id, label: x.name })), showIf: { field: "kind", values: SCHEDULABLE },
+          help: "A sugestão de horários só usa estas salas. Nenhuma marcada = qualquer sala.",
+        },
         { name: "description", label: "Descrição", type: "textarea" },
       ]}
       save={saveService}
@@ -244,6 +258,7 @@ async function Services({ specOptions }: { specOptions: SpecOpts }) {
         values: {
           name: s.name, kind: s.kind, specialtyId: s.specialtyId, durationMin: String(s.durationMin),
           price: centsToInput(s.priceCents), tussCode: s.tussCode ?? "", nbsCode: s.nbsCode ?? "", description: s.description ?? "",
+          roomIds: s.roomIds.join(","),
         },
       }))}
     />
@@ -287,23 +302,94 @@ async function Plans() {
   );
 }
 
+const YES_NO = [{ value: "nao", label: "Não" }, { value: "sim", label: "Sim" }];
+
 async function Insurances() {
-  const providers = await db.insuranceProvider.findMany({ include: { _count: { select: { patients: true } } }, orderBy: { name: "asc" } });
+  const providers = await db.insuranceProvider.findMany({
+    include: { contract: true, _count: { select: { patients: true, prices: { where: { active: true } } } } }, orderBy: { name: "asc" },
+  });
+  const sim = (v?: boolean) => (v ? "sim" : "nao");
   return (
     <CrudTable
-      title="Convênios"
-      description="Operadoras aceitas pela clínica."
+      title="Convênios e regras do contrato"
+      description="Operadoras aceitas pela clínica e o que cada contrato exige. As regras já avisam no agendamento e são a base da conferência antes do faturamento."
       noun="convênio"
       createLabel="+ Novo convênio"
-      columns={["Operadora", "Registro ANS", "Pacientes"]}
+      columns={["Operadora", "Registro ANS", "Exige", "Prazo para faturar", "Tabela de preços", "Pacientes"]}
       fields={[
         { name: "name", label: "Nome da operadora", required: true, wide: true },
         { name: "ansCode", label: "Registro ANS" },
+        { name: "requiresAuthorization", label: "Exige autorização?", type: "select", required: true, options: YES_NO, help: "Pode ser diferente por serviço, na Tabela de preços." },
+        { name: "requiresGuide", label: "Exige guia assinada?", type: "select", required: true, options: YES_NO },
+        { name: "requiresCard", label: "Exige carteirinha válida?", type: "select", required: true, options: YES_NO },
+        { name: "authorizationValidityDays", label: "Validade da autorização (dias)", type: "number" },
+        { name: "billingDeadlineDays", label: "Prazo para faturar (dias após o atendimento)", type: "number" },
+        { name: "paymentTermDays", label: "Prazo de pagamento do convênio (dias)", type: "number" },
+        { name: "requiredDocuments", label: "Documentos obrigatórios (um por linha)", type: "textarea", placeholder: "Pedido médico\nRelatório de evolução" },
+        { name: "contractNotes", label: "Outras exigências do contrato", type: "textarea" },
       ]}
       save={saveInsurance}
       toggle={toggleInsurance}
-      rows={providers.map((p) => ({ id: p.id, active: p.active, cells: k([p.name, p.ansCode ?? "—", p._count.patients]), values: { name: p.name, ansCode: p.ansCode ?? "" } }))}
+      rows={providers.map((p) => {
+        const c = p.contract;
+        const exige = [c?.requiresAuthorization && "autorização", c?.requiresGuide && "guia", ...(c?.requiredDocuments ?? [])].filter(Boolean).join(", ");
+        return {
+          id: p.id, active: p.active,
+          cells: k([
+            p.name, p.ansCode ?? "—", exige || "—", c?.billingDeadlineDays ? `${c.billingDeadlineDays} dias` : "—",
+            <Link key="precos" className="underline" href={`/configuracoes?aba=precos&convenio=${p.id}`}>{p._count.prices ? `${p._count.prices} serviço(s)` : "preencher"}</Link>,
+            p._count.patients,
+          ]),
+          values: {
+            name: p.name, ansCode: p.ansCode ?? "",
+            requiresAuthorization: sim(c?.requiresAuthorization), requiresGuide: sim(c?.requiresGuide), requiresCard: sim(c?.requiresCard ?? true),
+            authorizationValidityDays: c?.authorizationValidityDays?.toString() ?? "", billingDeadlineDays: c?.billingDeadlineDays?.toString() ?? "",
+            paymentTermDays: c?.paymentTermDays?.toString() ?? "", requiredDocuments: (c?.requiredDocuments ?? []).join("\n"), contractNotes: c?.notes ?? "",
+          },
+        };
+      })}
     />
+  );
+}
+
+async function Prices({ insuranceId }: { insuranceId: string }) {
+  const [providers, services, prices] = await Promise.all([
+    db.insuranceProvider.findMany({ where: { active: true }, orderBy: { name: "asc" }, include: { contract: true } }),
+    db.service.findMany({ where: { active: true }, include: { specialty: true }, orderBy: [{ specialty: { name: "asc" } }, { name: "asc" }] }),
+    db.insurancePrice.findMany({ where: { insuranceId, active: true } }),
+  ]);
+  const current = providers.find((p) => p.id === insuranceId);
+  // Produto é venda da clínica: só entra na tabela particular
+  const rows = services.filter((s) => !current || s.kind !== "PRODUTO");
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2 text-sm">
+        {[{ id: "", name: "Particular" }, ...providers.filter((p) => !isParticular(p.name))].map((p) => {
+          const on = p.id === (current?.id ?? "");
+          return (
+            <Link key={p.id} href={`/configuracoes?aba=precos${p.id ? `&convenio=${p.id}` : ""}`} className={`rounded-full border px-3 py-1 ${on ? "border-transparent text-white" : "border-gray-300 bg-white text-gray-700"}`} style={on ? { background: "var(--cor-primaria)" } : undefined}>
+              {p.name}
+            </Link>
+          );
+        })}
+      </div>
+      <PriceTableForm
+        key={current?.id ?? "particular"}
+        insuranceId={current?.id ?? ""}
+        name={current?.name ?? "Particular"}
+        contractAuth={current?.contract?.requiresAuthorization ?? false}
+        rows={rows.map((s) => {
+          const p = prices.find((x) => x.serviceId === s.id);
+          return {
+            id: s.id, name: s.name, specialty: s.specialty.name, isProduct: s.kind === "PRODUTO",
+            basePrice: centsToInput(s.priceCents), baseDuration: s.durationMin, tussCode: s.tussCode ?? "",
+            price: current ? centsToInput(p?.priceCents) : centsToInput(s.priceCents),
+            duration: current ? (p?.durationMin?.toString() ?? "") : String(s.durationMin),
+            code: p?.procedureCode ?? "", auth: p?.requiresAuthorization == null ? "" : p.requiresAuthorization ? "sim" : "nao", max: p?.maxSessions?.toString() ?? "",
+          };
+        })}
+      />
+    </div>
   );
 }
 

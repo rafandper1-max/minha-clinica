@@ -1,5 +1,5 @@
 import type { Role } from "@prisma/client";
-import { can } from "./permissions";
+import { can, canSchedule } from "./permissions";
 
 /**
  * Menu do sistema, agrupado por assunto. Cada item do topo pode ter abas (sub-páginas):
@@ -15,6 +15,7 @@ type Who = { role: Role; professionalActive?: boolean };
 export function agendaTabs(role: Role): NavTab[] {
   return [
     ...(can(role, "schedule:read") ? [{ key: "agenda", href: "/agenda", label: "Agenda" }] : []),
+    ...(canSchedule(role) ? [{ key: "bloqueios", href: "/bloqueios", label: "Bloqueios e horários" }] : []),
     ...(can(role, "schedule:write") ? [{ key: "lembretes", href: "/lembretes", label: "Lembretes" }] : []),
     ...(can(role, "schedule:write") ? [{ key: "mensagens", href: "/mensagens", label: "Mensagens automáticas" }] : []),
     ...(can(role, "absences:financial") || can(role, "schedule:write") ? [{ key: "faltas", href: "/faltas", label: "Faltas" }] : []),

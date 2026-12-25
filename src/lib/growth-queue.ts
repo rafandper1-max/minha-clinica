@@ -218,7 +218,7 @@ export type FreedSlot = {
 
 /**
  * Horários liberados por cancelamento ou remarcação nos próximos `ahead` dias que ainda estão livres
- * (profissional e sala sem atendimento ativo no horário), com quem da lista de espera encaixa, por prioridade.
+ * (profissional e sala sem atendimento ativo nem bloqueio no horário), com quem da lista de espera encaixa, por prioridade.
  */
 export async function freedSlots(ahead = 14, now = new Date()): Promise<FreedSlot[]> {
   const end = dayRangeSP(addDays(todaySP(now), ahead)).end;
@@ -228,9 +228,13 @@ export async function freedSlots(ahead = 14, now = new Date()): Promise<FreedSlo
     select: { startsAt: true, endsAt: true, professionalId: true, roomId: true, patientId: true, professional: { select: { name: true } }, service: { select: { name: true } }, room: { select: { name: true } } },
   });
   if (!freed.length) return [];
-  const [busy, waiting] = await Promise.all([
+  const [busy, blocks, waiting] = await Promise.all([
     db.appointment.findMany({
       where: { status: { in: [...ACTIVE] }, startsAt: { lt: end }, endsAt: { gt: now } },
+      select: { professionalId: true, roomId: true, startsAt: true, endsAt: true },
+    }),
+    db.scheduleBlock.findMany({
+      where: { removedAt: null, startsAt: { lt: end }, endsAt: { gt: now } },
       select: { professionalId: true, roomId: true, startsAt: true, endsAt: true },
     }),
     rankedWaitlist(now),
@@ -240,6 +244,8 @@ export async function freedSlots(ahead = 14, now = new Date()): Promise<FreedSlo
     const key = `${f.professionalId}|${f.startsAt.toISOString()}`;
     if (out.has(key)) continue;
     if (busy.some((b) => (b.professionalId === f.professionalId || b.roomId === f.roomId) && b.startsAt < f.endsAt && b.endsAt > f.startsAt)) continue;
+    // Bloqueio sem profissional nem sala vale para a clínica inteira
+    if (blocks.some((b) => ((!b.professionalId && !b.roomId) || b.professionalId === f.professionalId || b.roomId === f.roomId) && b.startsAt < f.endsAt && b.endsAt > f.startsAt)) continue;
     const date = spDateOf(f.startsAt);
     const minutes = spMinutesOf(f.startsAt);
     const slot = { professionalId: f.professionalId, weekday: weekday(date), minutes };

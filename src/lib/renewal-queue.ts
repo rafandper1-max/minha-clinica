@@ -3,6 +3,7 @@ import { db } from "./db";
 import { todaySP } from "./format";
 import { spDateOf } from "./calendar";
 import { packageBalance, type PackageBalance } from "./packages";
+import { getOperationSettings } from "./settings";
 import { cardExpiry, renewalReason, type RenewalReason } from "./renewals";
 
 export type RenewalItem = {
@@ -23,6 +24,7 @@ export type CardItem = { id: string; patientId: string; patientName: string; pro
 
 /** Fila de renovação: pacotes/autorizações acabando, esgotados ou vencendo, e carteirinhas vencendo. */
 export async function renewalQueue(today = todaySP()): Promise<{ packages: RenewalItem[]; cards: CardItem[] }> {
+  const { yellowAt } = await getOperationSettings();
   const pkgs = await db.sessionPackage.findMany({
     where: { status: "ATIVO", origin: { not: "CORTESIA" }, patient: { active: true } },
     include: {
@@ -42,7 +44,7 @@ export async function renewalQueue(today = todaySP()): Promise<{ packages: Renew
     if ((newest.get(`${p.patientId}|${p.serviceId}`) ?? p.createdAt) > p.createdAt) continue;
     const balance = packageBalance(p.sessionsTotal, p.noShowConsumes, p.appointments);
     const used = p.appointments.filter((a) => a.status === "REALIZADO" || a.status === "FALTOU").map((a) => spDateOf(a.startsAt)).sort();
-    const reason = renewalReason({ status: p.status, expiresOn: p.expiresOn, lastUseOn: used[used.length - 1] ?? null }, balance, today);
+    const reason = renewalReason({ status: p.status, expiresOn: p.expiresOn, lastUseOn: used[used.length - 1] ?? null }, balance, today, yellowAt);
     if (!reason) continue;
     packages.push({
       packageId: p.id, patientId: p.patientId, patientName: p.patient.name, serviceName: p.service.name,

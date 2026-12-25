@@ -123,6 +123,11 @@ export function waLink(phone: string, text: string): string {
   return `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
 }
 
+/** Aviso ao profissional de que o paciente chegou (aberto no WhatsApp da recepção). */
+export function arrivalLink(phone: string, v: { paciente: string; hora: string; sala: string }): string {
+  return waLink(phone, `Olá! ${v.paciente}, do horário das ${v.hora} (${v.sala}), chegou à clínica e está aguardando atendimento.`);
+}
+
 type ContactLite = { kind: string; value: string };
 type GuardianLite = { name: string; phone: string | null; isLegal: boolean };
 

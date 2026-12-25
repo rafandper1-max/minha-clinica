@@ -64,6 +64,7 @@ async function limpar() {
   await db.appointment.updateMany({ where: { packageId: { in: pkgIds } }, data: { packageId: null } });
   await db.sessionPackage.deleteMany({ where: { id: { in: pkgIds } } });
   await db.waitlistEntry.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } });
+  await db.scheduleBlock.deleteMany({ where: { OR: [{ professionalId: { in: proIds } }, { createdByName: `Demonstração${TAG}` }] } });
   const pats = await db.patient.deleteMany({ where: { id: { in: pIds } } });
   const prs = await db.professional.deleteMany({ where: { id: { in: proIds } } });
   const ins = await db.insuranceProvider.findMany({ where: { name: { endsWith: TAG } }, select: { id: true } });
@@ -149,14 +150,31 @@ async function criar() {
   for (const [i, p] of proDefs.entries()) {
     const s = spec(p.re);
     const pro = await db.professional.create({
-      data: { name: p.name + TAG, council: p.council, councilNumber: `DEMO-${1000 + i}`, specialtyId: s.id, color: p.color, ...p.pay },
+      data: { name: p.name + TAG, council: p.council, councilNumber: `DEMO-${1000 + i}`, specialtyId: s.id, color: p.color, phone: fakePhone(900 + i), ...p.pay },
     });
     pros.push({ ...pro, services: s.services, home: rooms.find((r) => p.room.test(r.name)) ?? rooms[i % rooms.length] });
   }
 
-  // Convênios: os já cadastrados mais dois fictícios
-  for (const n of ["Saúde Mais", "Vida Plena"]) await db.insuranceProvider.create({ data: { name: n + TAG } });
+  // Convênios: os já cadastrados mais dois fictícios (um fictício usado por paciente real sobrevive à limpeza)
+  for (const n of ["Saúde Mais", "Vida Plena"]) await db.insuranceProvider.upsert({ where: { name: n + TAG }, create: { name: n + TAG }, update: { active: true } });
   const insurers = (await db.insuranceProvider.findMany({ where: { active: true } })).filter((i) => !/particular/i.test(i.name));
+
+  // Tabela de preços e regras do contrato dos convênios fictícios (valores inventados)
+  for (const [i, conv] of insurers.filter((x) => x.name.endsWith(TAG)).entries()) {
+    await db.insuranceContract.upsert({
+      where: { insuranceId: conv.id }, update: {},
+      create: { insuranceId: conv.id, requiresAuthorization: i === 0, requiresGuide: true, authorizationValidityDays: 30, billingDeadlineDays: 60, paymentTermDays: 30, requiredDocuments: ["Pedido médico"] },
+    });
+    const sessions = specialties.flatMap((s) => s.services).filter((s) => s.kind === "SESSAO" || s.kind === "EXAME");
+    for (const s of sessions) await db.insurancePrice.upsert({ where: { insuranceId_serviceId: { insuranceId: conv.id, serviceId: s.id } }, update: {}, create: { insuranceId: conv.id, serviceId: s.id, priceCents: i === 0 ? 8500 : 7200, maxSessions: 10 } });
+  }
+  // Almoço de todos os profissionais fictícios, da semana atual em diante
+  const blockMonday = weekStart(todaySP());
+  await db.scheduleBlock.createMany({
+    data: pros.flatMap((p) => Array.from({ length: 28 }, (_, d) => addDays(blockMonday, d)).filter((d) => ![0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay())).map((d) => ({
+      professionalId: p.id, startsAt: spDateTime(d, "12:00"), endsAt: spDateTime(d, "13:00"), reason: "Almoço", seriesId: `demo-almoco-${p.id}`, createdByName: `Demonstração${TAG}`,
+    }))),
+  });
 
   // Pacientes
   const patients: (Patient & { insurances: PatientInsurance[] })[] = [];

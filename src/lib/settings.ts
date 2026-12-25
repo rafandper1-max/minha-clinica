@@ -17,6 +17,39 @@ export async function getWhatsAppMode(): Promise<WhatsAppMode> {
   return (await getSetting("whatsapp.modo")) === "web" ? "web" : "app";
 }
 
+export type OperationSettings = {
+  /** Pacote amarelo quando o saldo chega a este número; vermelho quando chega a este outro */
+  yellowAt: number;
+  redAt: number;
+  /** Paciente com faltas recorrentes: a partir de quantas faltas, em quantos dias */
+  absenceLimit: number;
+  absenceDays: number;
+  /** Registrar falta sozinho N horas depois do fim, se ninguém registrou a chegada (0 = só manual) */
+  autoAbsenceHours: number;
+};
+
+export const DEFAULT_OPERATION: OperationSettings = { yellowAt: 2, redAt: 0, absenceLimit: 3, absenceDays: 90, autoAbsenceHours: 0 };
+
+export const OPERATION_KEYS: Record<keyof OperationSettings, { key: string; min: number; max: number }> = {
+  yellowAt: { key: "pacotes.alertaAmarelo", min: 1, max: 50 },
+  redAt: { key: "pacotes.alertaVermelho", min: 0, max: 49 },
+  absenceLimit: { key: "faltas.limite", min: 1, max: 20 },
+  absenceDays: { key: "faltas.periodoDias", min: 7, max: 730 },
+  autoAbsenceHours: { key: "faltas.automaticaHoras", min: 0, max: 72 },
+};
+
+/** Limites da operação diária (Configurações → Agenda e alertas). Valor ausente ou inválido usa o padrão. */
+export async function getOperationSettings(): Promise<OperationSettings> {
+  const rows = await db.setting.findMany({ where: { key: { in: Object.values(OPERATION_KEYS).map((k) => k.key) } } });
+  const out = { ...DEFAULT_OPERATION };
+  for (const [name, def] of Object.entries(OPERATION_KEYS) as [keyof OperationSettings, (typeof OPERATION_KEYS)["redAt"]][]) {
+    const raw = rows.find((r) => r.key === def.key)?.value;
+    const n = Number(raw);
+    if (raw != null && raw !== "" && Number.isInteger(n) && n >= def.min && n <= def.max) out[name] = n;
+  }
+  return out;
+}
+
 /** Pontos de cada critério de prioridade da lista de espera. */
 export async function getWaitlistRules(): Promise<WaitlistRules> {
   return parseWaitlistRules(await getSetting("espera.regras"));

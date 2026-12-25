@@ -30,7 +30,7 @@ run("mensagens automáticas no banco", () => {
       where: { id: ids.appt },
       data: {
         startsAt: new Date(now.getTime() + hours * HOUR), endsAt: new Date(now.getTime() + (hours + 0.5) * HOUR), createdAt: new Date(now.getTime() - 240 * HOUR),
-        status: "AGENDADO", patientReply: null, patientReplyAt: null, reminderSentAt: null, reminderSentBy: null, arrivedAt: null, startedAt: null, ...data,
+        status: "AGENDADO", patientReply: null, patientReplyAt: null, reminderSentAt: null, reminderSentBy: null, arrivedAt: null, startedAt: null, confirmedAt: null, confirmationOrigin: null, ...data,
       },
     });
   const reply = vi.fn(async () => ({ ok: true as const, id: "x" }));
@@ -128,7 +128,8 @@ run("mensagens automáticas no banco", () => {
     await receive(tap, id);
     await receive(tap, id);
     const a = await db.appointment.findUniqueOrThrow({ where: { id: ids.appt } });
-    expect([a.status, a.patientReply]).toEqual(["CONFIRMADO", "CONFIRMOU"]);
+    expect([a.status, a.patientReply, a.confirmationOrigin]).toEqual(["CONFIRMADO", "CONFIRMOU", "WHATSAPP_AUTOMATICO"]);
+    expect(a.confirmedAt).not.toBeNull();
     expect(reply).toHaveBeenCalledTimes(1);
   });
 

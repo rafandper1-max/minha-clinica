@@ -9,6 +9,9 @@ import { WhatsAppButton } from "@/components/whatsapp-button";
 import { cancelSeries, rescheduleAppointment, scheduleAppointment, type ActionResult } from "../actions/appointments";
 import { quickCreatePatient } from "../actions/patients";
 import { recurringDates } from "@/lib/recurrence";
+import { LightDot } from "@/components/package-light";
+import { LIGHT_LABEL } from "@/lib/packages";
+import { SlotStatus, SlotSuggestions, useSlotCheck } from "./slot-assistant";
 import type { CalEvent, CalendarProps, Opt, Resource } from "./types";
 
 export function Modal(props: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
@@ -49,6 +52,7 @@ export function NewAppointmentDialog(props: {
   rooms: Resource[];
   initial: { date: string; time?: string; professionalId?: string; roomId?: string };
   wa: CalendarProps["wa"];
+  today: string;
   onClose: () => void;
 }) {
   const preset = props.form.preset;
@@ -59,8 +63,11 @@ export function NewAppointmentDialog(props: {
   const [when, setWhen] = useState({ date: props.initial.date, time: props.initial.time ?? "" });
   const [roomId, setRoomId] = useState(props.initial.roomId ?? preset?.roomId ?? "");
   const [state, action, pending] = useActionState<ActionResult, FormData>(scheduleAppointment, null);
-  const single = !!(preset?.compensatesId || preset?.rescheduledFromId);
-  const [profId, setProfId] = useState(props.initial.professionalId ?? preset?.professionalId ?? props.form.packages.find((p) => p.id === preset?.packageId)?.professionalId ?? "");
+  const [overbook, setOverbook] = useState(false);
+  // Marcar "encaixe" responde ao erro de conflito: ele some até a próxima tentativa
+  const [answered, setAnswered] = useState<ActionResult>(null);
+  const single = !!(preset?.compensatesId || preset?.rescheduledFromId || overbook);
+  const [profId, setProfId] = useState(props.initial.professionalId ?? preset?.professionalId ?? props.form.packages.find((p) => p.id === preset?.packageId)?.professionalId ?? (props.professionals.length === 1 ? props.professionals[0].id : ""));
   const presetPkg = props.form.packages.find((p) => p.id === preset?.packageId);
   const [serviceId, setServiceId] = useState(preset?.serviceId ?? presetPkg?.serviceId ?? "");
   const [insuranceId, setInsuranceId] = useState(preset?.insuranceId ?? presetPkg?.insuranceId ?? "");
@@ -75,6 +82,10 @@ export function NewAppointmentDialog(props: {
   const services = profSpecialty ? props.form.services.filter((s) => s.specialty === profSpecialty) : props.form.services;
   const patientPackages = props.form.packages.filter((p) => p.patientId === patientId);
   const pkg = patientPackages.find((p) => p.id === packageId);
+  const slot = { professionalId: profId, roomId, serviceId, insuranceId, patientId, packageId, date: when.date, time: when.time, ignoreId: preset?.rescheduledFromId };
+  const { check, checking } = useSlotCheck(slot);
+  // Sem nenhum pacote com sessão livre: avisa que é hora de renovar
+  const spent = patientPackages.length > 0 && patientPackages.every((p) => p.available === 0);
   useEffect(() => {
     if (state?.ok) {
       const t = setTimeout(props.onClose, 1500);
@@ -125,8 +136,14 @@ export function NewAppointmentDialog(props: {
             <label className="label" htmlFor="n-packageId">Pacote / autorização</label>
             <select className="input" id="n-packageId" name="packageId" value={packageId} onChange={(e) => choosePackage(e.target.value)}>
               <option value="">Avulso (sem pacote)</option>
-              {patientPackages.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              {patientPackages.map((p) => <option key={p.id} value={p.id} disabled={p.available === 0}>{LIGHT_EMOJI[p.light]} {p.label}{p.expired ? " (vencido)" : ""}</option>)}
             </select>
+            {pkg && <p className="mt-1 flex items-center gap-1.5 text-xs text-gray-600"><LightDot light={pkg.light} /> Pacote com {LIGHT_LABEL[pkg.light]}.</p>}
+            {spent && (
+              <p className="mt-1 rounded bg-red-50 p-2 text-xs text-red-800">
+                Paciente sem saldo: nenhuma sessão livre nos pacotes. <Link href={`/pacientes/${patientId}#pacotes`} className="font-medium underline">Renovar pacote</Link>
+              </p>
+            )}
             {patientPackages.length === 0 && (
               <p className="mt-0.5 text-[11px] text-gray-500">
                 Este paciente não tem pacote com saldo. <Link href={`/pacientes/${patientId}#pacotes`} className="underline">Abrir pacote na ficha</Link>
@@ -148,6 +165,13 @@ export function NewAppointmentDialog(props: {
             {(pkg || !services.length ? props.form.services : services).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
           {pkg && <input type="hidden" name="serviceId" value={serviceId} />}
+        </div>
+        <div className="sm:col-span-2">
+          <SlotSuggestions
+            fields={slot}
+            from={when.date && when.date > props.today ? when.date : props.today}
+            onPick={(x) => { setProfId(x.professionalId); setRoomId(x.roomId); setWhen({ date: x.date, time: fmtHM(x.minutes) }); }}
+          />
         </div>
         <div>
           <label className="label" htmlFor="n-roomId">Sala</label>
@@ -171,6 +195,34 @@ export function NewAppointmentDialog(props: {
           <label className="label" htmlFor="n-time">Hora</label>
           <input className="input" id="n-time" name="time" type="time" step={300} value={when.time} onChange={(e) => setWhen({ ...when, time: e.target.value })} required />
         </div>
+
+        <div className="sm:col-span-2"><SlotStatus check={check} checking={checking} onRoom={setRoomId} /></div>
+
+        <fieldset className={`rounded-md border p-3 text-sm sm:col-span-2 ${overbook ? "border-dashed border-amber-500 bg-amber-50" : "border-gray-200"}`}>
+          <label className="flex items-center gap-2 font-medium">
+            <input type="checkbox" name="encaixe" value="1" checked={overbook} onChange={(e) => { setOverbook(e.target.checked); setAnswered(state); }} />
+            Encaixe {check?.conflicts.length ? "(marcar mesmo com o conflito acima)" : "(permite horário já ocupado ou bloqueado, com autorização)"}
+          </label>
+          {overbook && (
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {props.form.overbookManagers === null ? (
+                <p className="self-center text-xs text-amber-900">O encaixe fica registrado como autorizado por você.</p>
+              ) : (
+                <div>
+                  <label className="label" htmlFor="n-auth">Quem autorizou *</label>
+                  <select className="input" id="n-auth" name="authorizedBy" required defaultValue="">
+                    <option value="">Selecione…</option>
+                    {[...new Set([props.professionals.find((p) => p.id === profId)?.name, ...props.form.overbookManagers])].filter(Boolean).map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="label" htmlFor="n-why">Motivo</label>
+                <input className="input" id="n-why" name="overbookReason" maxLength={200} placeholder="Ex.: urgência" />
+              </div>
+            </div>
+          )}
+        </fieldset>
 
         {!single && (
           <fieldset className="grid gap-2 rounded-md border border-gray-200 p-3 sm:col-span-2 sm:grid-cols-3">
@@ -243,11 +295,11 @@ export function NewAppointmentDialog(props: {
           <label className="label" htmlFor="n-notes">Observação</label>
           <input className="input" id="n-notes" name="notes" />
         </div>
-        {state && <p className={`text-sm sm:col-span-2 ${state.ok ? "text-lime-700" : "text-red-600"}`}>{state.message}</p>}
+        {state && state !== answered && <p className={`text-sm sm:col-span-2 ${state.ok ? "text-lime-700" : "text-red-600"}`}>{state.message}</p>}
         <div className="flex gap-2 sm:col-span-2">
-          <button className="btn" disabled={pending}>{pending ? "Agendando…" : dates.length > 1 ? `Agendar ${dates.length} sessões` : "Agendar"}</button>
+          <button className="btn" disabled={pending || !!state?.ok}>{pending ? "Agendando…" : overbook ? "Marcar encaixe" : dates.length > 1 ? `Agendar ${dates.length} sessões` : "Agendar"}</button>
           <button type="button" className="btn-ghost px-3 text-sm" onClick={props.onClose}>Fechar</button>
-          <Link href="/pacientes/novo" className="ml-auto self-center text-xs text-gray-500 hover:underline">Paciente novo? Cadastrar</Link>
+          
         </div>
         {offer && (
           <div className="border-t border-gray-100 pt-2 sm:col-span-2">
@@ -268,6 +320,8 @@ export function NewAppointmentDialog(props: {
   );
 }
 
+const LIGHT_EMOJI = { verde: "🟢", amarelo: "🟡", vermelho: "🔴" } as const;
+
 /** Busca de paciente por nome ou CPF, com lista de sugestões. */
 function PatientPicker({ patients, defaultId, onChange, canCreate, onCreated }: {
   patients: (Opt & { hint?: string })[];
@@ -280,15 +334,17 @@ function PatientPicker({ patients, defaultId, onChange, canCreate, onCreated }: 
   const [query, setQuery] = useState(initial?.name ?? "");
   const [chosen, setChosen] = useState<string>(initial?.id ?? "");
   const [open, setOpen] = useState(false);
-  const [creating, setCreating] = useState<null | { name: string; phone: string; error?: string; existing?: { id: string; name: string } }>(null);
+  const [creating, setCreating] = useState<null | { name: string; phone: string; birthDate: string; cpf: string; guardianName: string; error?: string; existing?: { id: string; name: string; usable: boolean }[]; canForce?: boolean }>(null);
+  const blank = (name: string) => ({ name, phone: "", birthDate: "", cpf: "", guardianName: "" });
+  const edit = (over: object) => setCreating((c) => c && { ...c, ...over, error: undefined, existing: undefined, canForce: undefined });
   const [saving, startSaving] = useTransition();
   const pick = (id: string, name: string) => { setChosen(id); onChange?.(id); setQuery(name); setOpen(false); setCreating(null); };
-  const create = () => {
+  const create = (confirmedNew = false) => {
     if (!creating) return;
     startSaving(async () => {
-      const r = await quickCreatePatient(creating.name, creating.phone);
+      const r = await quickCreatePatient({ name: creating.name, phone: creating.phone, birthDate: creating.birthDate, cpf: creating.cpf, guardianName: creating.guardianName, confirmedNew });
       if (r.ok) { onCreated?.(r); pick(r.id, r.name); }
-      else setCreating({ ...creating, error: r.message, existing: r.existing });
+      else setCreating({ ...creating, error: r.message, existing: r.existing, canForce: r.canForce });
     });
   };
   const matches = useMemo(() => {
@@ -318,31 +374,49 @@ function PatientPicker({ patients, defaultId, onChange, canCreate, onCreated }: 
         <p className="mt-1 text-xs text-red-600">
           Escolha o paciente na lista.
           {canCreate && query.trim().length >= 3 && (
-            <> Não achou? <button type="button" className="font-medium underline" onClick={() => setCreating({ name: query.trim(), phone: "" })}>Cadastrar “{query.trim()}”</button></>
+            <> Não achou? <button type="button" className="font-medium underline" onClick={() => setCreating(blank(query.trim()))}>Cadastrar “{query.trim()}”</button></>
           )}
         </p>
       )}
       {creating && (
-        <div className="mt-2 grid gap-2 rounded-md border border-sky-200 bg-sky-50 p-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
+        <div className="mt-2 grid gap-2 rounded-md border border-sky-200 bg-sky-50 p-3 sm:grid-cols-2">
+          <p className="text-sm font-medium sm:col-span-2">Paciente novo</p>
           <div>
-            <label className="label" htmlFor="qp-name">Nome completo do paciente novo</label>
-            <input className="input" id="qp-name" value={creating.name} onChange={(e) => setCreating({ ...creating, name: e.target.value, error: undefined })} />
+            <label className="label" htmlFor="qp-name">Nome completo *</label>
+            <input className="input" id="qp-name" value={creating.name} onChange={(e) => edit({ name: e.target.value })} />
           </div>
           <div>
-            <label className="label" htmlFor="qp-phone">WhatsApp</label>
-            <input className="input" id="qp-phone" type="tel" inputMode="tel" placeholder="(16) 99999-9999" value={creating.phone} onChange={(e) => setCreating({ ...creating, phone: e.target.value, error: undefined })} />
+            <label className="label" htmlFor="qp-phone">WhatsApp (do paciente ou responsável)</label>
+            <input className="input" id="qp-phone" type="tel" inputMode="tel" placeholder="(16) 99999-9999" value={creating.phone} onChange={(e) => edit({ phone: e.target.value })} />
           </div>
-          <div className="flex gap-1">
-            <button type="button" className="btn" disabled={saving} onClick={create}>{saving ? "Salvando…" : "Cadastrar"}</button>
-            <button type="button" className="btn-ghost" onClick={() => setCreating(null)}>Cancelar</button>
+          <div>
+            <label className="label" htmlFor="qp-birth">Nascimento</label>
+            <input className="input" id="qp-birth" type="date" value={creating.birthDate} onChange={(e) => edit({ birthDate: e.target.value })} />
+          </div>
+          <div>
+            <label className="label" htmlFor="qp-cpf">CPF</label>
+            <input className="input" id="qp-cpf" inputMode="numeric" value={creating.cpf} onChange={(e) => edit({ cpf: e.target.value })} />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor="qp-resp">Responsável (se for criança)</label>
+            <input className="input" id="qp-resp" value={creating.guardianName} onChange={(e) => edit({ guardianName: e.target.value })} />
           </div>
           {creating.error && (
-            <p className="text-xs text-red-700 sm:col-span-3">
-              {creating.error}
-              {creating.existing && <> <button type="button" className="font-medium underline" onClick={() => pick(creating.existing!.id, creating.existing!.name)}>Usar {creating.existing.name}</button></>}
-            </p>
+            <div className="rounded bg-amber-50 p-2 text-sm text-amber-900 sm:col-span-2" role="alert">
+              <p>{creating.error}</p>
+              {creating.existing?.map((x) => (
+                <p key={x.id} className="mt-1">
+                  {x.usable ? <button type="button" className="btn" onClick={() => pick(x.id, x.name)}>Usar a ficha de {x.name}</button> : <Link className="underline" href={`/pacientes/${x.id}`}>Abrir a ficha de {x.name}</Link>}
+                </p>
+              ))}
+              {creating.canForce && <button type="button" className="mt-2 text-xs underline" disabled={saving} onClick={() => create(true)}>É outra pessoa (irmão, por exemplo): cadastrar mesmo assim</button>}
+            </div>
           )}
-          <p className="text-[11px] text-gray-600 sm:col-span-3">O resto da ficha (CPF, responsável, convênio, LGPD) pode ser completado depois, em Pacientes.</p>
+          <div className="flex gap-1 sm:col-span-2">
+            <button type="button" className="btn" disabled={saving} onClick={() => create()}>{saving ? "Salvando…" : "Cadastrar e continuar"}</button>
+            <button type="button" className="btn-ghost" onClick={() => setCreating(null)}>Cancelar</button>
+          </div>
+          <p className="text-[11px] text-gray-600 sm:col-span-2">O sistema confere se já existe ficha com o mesmo CPF, telefone ou nome. A ficha fica marcada como incompleta até alguém preencher o resto em Pacientes.</p>
         </div>
       )}
       {open && (matches.length > 0 || (canCreate && query.trim().length >= 3)) && (
@@ -354,7 +428,7 @@ function PatientPicker({ patients, defaultId, onChange, canCreate, onCreated }: 
                 className="w-full px-3 py-1.5 text-left text-sm font-medium hover:bg-sky-50"
                 style={{ color: "var(--cor-primaria)" }}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => { setOpen(false); setCreating({ name: query.trim(), phone: "" }); }}
+                onClick={() => { setOpen(false); setCreating(blank(query.trim())); }}
               >
                 + Cadastrar “{query.trim()}” como paciente novo
               </button>
@@ -417,12 +491,17 @@ export function EventDialog(props: {
           <dd className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: ev.professionalColor }} />{ev.professionalName} · {ev.specialtyName}</dd>
           <dt className="text-gray-500">Sala</dt><dd>{ev.roomName}</dd>
           <dt className="text-gray-500">Convênio</dt><dd>{ev.insuranceName ?? "Particular"}</dd>
-          {ev.packageLabel && (<><dt className="text-gray-500">Pacote</dt><dd>{ev.packageLabel}</dd></>)}
+          {ev.packageLabel && (<><dt className="text-gray-500">Pacote</dt><dd>{ev.packageLight && <><LightDot light={ev.packageLight} /> </>}{ev.packageLabel}</dd></>)}
+          {ev.confirmation && (<><dt className="text-gray-500">Confirmado</dt><dd>{ev.confirmation}</dd></>)}
+          {ev.overbookInfo && (<><dt className="text-gray-500">Encaixe</dt><dd>{ev.overbookInfo}</dd></>)}
           {ev.seriesId && (<><dt className="text-gray-500">Recorrência</dt><dd>faz parte de uma série</dd></>)}
           {journey && (<><dt className="text-gray-500">Jornada</dt><dd>{journey}</dd></>)}
           {ev.notes && (<><dt className="text-gray-500">Observação</dt><dd>{ev.notes}</dd></>)}
         </dl>
 
+        {ev.notifyProfessional && (
+          <a className="btn-ghost border-green-600 px-3 py-1.5 text-sm text-green-700" href={ev.notifyProfessional} target="_blank" rel="noreferrer">Avisar {ev.professionalName} no WhatsApp</a>
+        )}
         {props.canAttend && <AttendanceButtons appt={ev} canCancel={props.canWrite} size="md" />}
 
         <div className="flex flex-wrap gap-2 border-t border-gray-100 pt-3">

@@ -6,6 +6,8 @@ export type Capability =
   | "patients:read-all" // ver todos os pacientes, não só os vinculados
   | "schedule:read"
   | "schedule:write"
+  | "schedule:write-own" // agendar, remarcar e bloquear só na própria agenda (profissionais)
+  | "schedule:overbook" // autorizar encaixe por cima de outro horário ou de um bloqueio
   | "attendance:update" // check-in, início, fim, falta
   | "setup:write" // salas, serviços, profissionais, convênios
   | "users:manage"
@@ -25,20 +27,20 @@ const MATRIX: Record<Role, Capability[]> = {
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write",
     "attendance:update", "setup:write", "users:manage", "absences:financial", "audit:read", "data:import",
     "packages:write", "finance:read", "finance:write", "payouts:approve", "cashier:receive", "dashboard:read",
-    "growth:work",
+    "growth:work", "schedule:overbook",
   ],
   ADMINISTRADOR: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write",
     "attendance:update", "setup:write", "users:manage", "absences:financial", "audit:read", "data:import",
     "packages:write", "finance:read", "finance:write", "cashier:receive", "dashboard:read",
-    "growth:work",
+    "growth:work", "schedule:overbook",
   ],
   SECRETARIA: [
     "patients:read", "patients:write", "patients:read-all", "schedule:read", "schedule:write", "attendance:update",
     "packages:write", "cashier:receive", "growth:work",
   ],
-  PSICOLOGO: ["patients:read", "schedule:read", "attendance:update"],
-  FONOAUDIOLOGO: ["patients:read", "schedule:read", "attendance:update"],
+  PSICOLOGO: ["patients:read", "schedule:read", "schedule:write-own", "schedule:overbook", "attendance:update"],
+  FONOAUDIOLOGO: ["patients:read", "schedule:read", "schedule:write-own", "schedule:overbook", "attendance:update"],
   // Informações sensíveis (painel do dono, fluxo de caixa, contas, pagamento de profissionais, Receita Saúde e
   // impacto financeiro das faltas) ficam só com PROPRIETARIO e ADMINISTRADOR (decisão do cliente, 2026-12-21).
   // Sócio com acesso geral (inclusive prontuários e aprovação de pagamentos) = outro usuário com perfil PROPRIETARIO.
@@ -50,6 +52,11 @@ const MATRIX: Record<Role, Capability[]> = {
 
 export function can(role: Role, capability: Capability): boolean {
   return MATRIX[role].includes(capability);
+}
+
+/** Pode marcar, remarcar e bloquear na agenda (toda, ou só a própria, no caso dos profissionais). */
+export function canSchedule(role: Role): boolean {
+  return can(role, "schedule:write") || can(role, "schedule:write-own");
 }
 
 export const ROLE_LABEL: Record<Role, string> = {

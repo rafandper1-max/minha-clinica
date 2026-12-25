@@ -1,8 +1,9 @@
 "use client";
 import { fmtHM, weekday, WEEKDAY_SHORT, type ColorBy } from "@/lib/calendar";
+import { LightDot } from "@/components/package-light";
 import { StatusBadge } from "@/components/status";
-import { eventColor } from "./colors";
-import type { CalEvent } from "./types";
+import { BLOCK_PATTERN, eventColor } from "./colors";
+import type { CalBlock, CalEvent } from "./types";
 
 /**
  * Agenda em lista, para o celular: um cartão por atendimento, agrupado por dia.
@@ -12,14 +13,16 @@ export function ListView(props: {
   days: string[];
   today: string;
   events: CalEvent[];
+  blocks: CalBlock[];
+  onBlock: (b: CalBlock) => void;
   colorBy: ColorBy;
   canWrite: boolean;
   onOpen: (e: CalEvent) => void;
   onNew: (date: string) => void;
 }) {
   const byDay = props.days
-    .map((d) => ({ d, evs: props.events.filter((e) => e.date === d).sort((a, b) => a.startMin - b.startMin) }))
-    .filter((g) => g.evs.length > 0 || props.days.length === 1);
+    .map((d) => ({ d, evs: props.events.filter((e) => e.date === d).sort((a, b) => a.startMin - b.startMin), blocked: props.blocks.flatMap((b) => b.days.filter((x) => x.date === d).map((x) => ({ b, ...x }))) }))
+    .filter((g) => g.evs.length > 0 || g.blocked.length > 0 || props.days.length === 1);
 
   if (byDay.length === 0) {
     return <div className="card py-8 text-center text-sm text-gray-500">Nenhum atendimento neste período.</div>;
@@ -27,7 +30,7 @@ export function ListView(props: {
 
   return (
     <div className="space-y-4">
-      {byDay.map(({ d, evs }) => (
+      {byDay.map(({ d, evs, blocked }) => (
         <section key={d}>
           {props.days.length > 1 && (
             <h2 className={`mb-1.5 text-sm font-semibold ${d === props.today ? "" : "text-gray-700"}`} style={d === props.today ? { color: "var(--cor-primaria)" } : undefined}>
@@ -37,12 +40,19 @@ export function ListView(props: {
             </h2>
           )}
           <ul className="space-y-2">
+            {blocked.map(({ b, startMin, endMin }) => (
+              <li key={b.id}>
+                <button type="button" onClick={() => props.onBlock(b)} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-left text-xs text-gray-700" style={{ background: BLOCK_PATTERN }}>
+                  <span className="rounded bg-white/80 px-1">🔒 {b.allDay ? "Dia inteiro" : `${fmtHM(startMin)} às ${fmtHM(endMin)}`} · {b.reason} · {b.who}</span>
+                </button>
+              </li>
+            ))}
             {evs.map((e) => (
               <li key={e.id}>
                 <button
                   type="button"
                   onClick={() => props.onOpen(e)}
-                  className={`card flex w-full items-stretch gap-3 p-3 text-left active:bg-gray-50 ${e.status === "CANCELADO" ? "opacity-60" : ""}`}
+                  className={`card flex w-full items-stretch gap-3 p-3 text-left active:bg-gray-50 ${e.status === "CANCELADO" ? "opacity-60" : ""} ${e.kind === "ENCAIXE" ? "outline-2 -outline-offset-2 outline-dashed outline-amber-500" : ""}`}
                 >
                   <span className="w-1 shrink-0 rounded-full" style={{ background: eventColor(e, props.colorBy) }} aria-hidden="true" />
                   <span className="w-12 shrink-0">
@@ -51,7 +61,7 @@ export function ListView(props: {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 truncate font-medium">{e.patientName}</span>
+                      <span className="min-w-0 truncate font-medium">{e.packageLight && <><LightDot light={e.packageLight} /> </>}{e.patientName}</span>
                       <StatusBadge status={e.status} />
                     </span>
                     <span className="block truncate text-xs text-gray-600">{e.serviceName}</span>

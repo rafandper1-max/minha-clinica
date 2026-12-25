@@ -2,6 +2,7 @@ import "server-only";
 import type { MessageStatus } from "@prisma/client";
 import { db } from "../db";
 import { audit } from "../audit";
+import { confirmAppointment } from "../attendance";
 import { readConfirmToken } from "../confirm-link";
 import { canAnswer } from "../patient-reply";
 import { cloudConfig, sendText } from "./cloud-api";
@@ -53,11 +54,9 @@ async function applyReply(appointmentId: string, intent: "CONFIRMOU" | "REMARCAR
   if (!appt || !canAnswer(appt)) return false;
   await db.appointment.update({
     where: { id: appt.id },
-    data: {
-      patientReply: intent, patientReplyAt: new Date(), replyHandledAt: null,
-      ...(intent === "CONFIRMOU" && appt.status === "AGENDADO" ? { status: "CONFIRMADO" as const } : {}),
-    },
+    data: { patientReply: intent, patientReplyAt: new Date(), replyHandledAt: null },
   });
+  if (intent === "CONFIRMOU") await confirmAppointment(appt.id, { origin: "WHATSAPP_AUTOMATICO" });
   await audit(null, intent === "CONFIRMOU" ? "paciente_confirmou_whatsapp" : "paciente_pediu_remarcacao", "Appointment", appt.id, { origem: "WhatsApp automático" });
   return true;
 }

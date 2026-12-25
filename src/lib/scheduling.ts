@@ -1,11 +1,14 @@
-import { Prisma, type AppointmentKind } from "@prisma/client";
+import { Prisma, type AppointmentKind, type PrismaClient } from "@prisma/client";
 import { db } from "./db";
-import { addDays, fmtDay } from "./format";
+import { addDays, fmtDateTime, fmtDay, fmtTime } from "./format";
+import { loadTerms, UnknownServiceError } from "./pricing";
 import { PACKAGE_APPTS, packageBalance } from "./packages";
 
+export type ConflictKind = "sala" | "profissional" | "paciente" | "bloqueio";
+
 export class ScheduleConflictError extends Error {
-  constructor(public readonly which: "sala" | "profissional", public readonly when: Date) {
-    super(`Conflito de agenda: ${which} já ocupado(a) neste horário`);
+  constructor(public readonly which: ConflictKind, public readonly when: Date, public readonly detail?: string) {
+    super(detail ?? `Conflito de agenda: ${which} já ocupado(a) neste horário`);
   }
 }
 
@@ -45,33 +48,64 @@ export type NewAppointment = {
   packageId?: string | null;
   /** Agendamento recorrente: mesmo id para todas as sessões da série */
   seriesId?: string | null;
+  /** Encaixe autorizado: pode ficar por cima de outro horário ou de um bloqueio */
+  overbook?: { authorizedBy: string; reason?: string | null } | null;
 };
 
 const BUSY = { notIn: ["CANCELADO", "REAGENDADO"] as ("CANCELADO" | "REAGENDADO")[] };
 
+type Client = PrismaClient | Prisma.TransactionClient;
+
+export type SlotRequest = { professionalId: string; roomId: string; patientId?: string | null; startsAt: Date; endsAt: Date };
+export type Conflict = { which: ConflictKind; text: string };
+
+/** Uma mudança de agenda por vez: a conferência e a gravação não se cruzam com outra pessoa agendando. */
+export async function lockSchedule(tx: Prisma.TransactionClient) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(720261222)`;
+}
+
+/** Tudo o que impede este horário: sala, profissional ou paciente ocupados e bloqueios de agenda. */
+export async function conflictsFor(client: Client, s: SlotRequest, ignoreId?: string | null): Promise<Conflict[]> {
+  const during = { startsAt: { lt: s.endsAt }, endsAt: { gt: s.startsAt } };
+  const [appts, blocks] = await Promise.all([
+    client.appointment.findMany({
+      where: {
+        ...during, status: BUSY,
+        ...(ignoreId ? { id: { not: ignoreId } } : {}),
+        OR: [{ roomId: s.roomId }, { professionalId: s.professionalId }, ...(s.patientId ? [{ patientId: s.patientId }] : [])],
+      },
+      include: { room: { select: { name: true } }, professional: { select: { name: true } } },
+      orderBy: { startsAt: "asc" },
+    }),
+    client.scheduleBlock.findMany({
+      where: { ...during, removedAt: null, OR: [{ roomId: s.roomId }, { professionalId: s.professionalId }, { roomId: null, professionalId: null }] },
+      include: { room: { select: { name: true } }, professional: { select: { name: true } } },
+      orderBy: { startsAt: "asc" },
+    }),
+  ]);
+  const out: Conflict[] = [];
+  const range = (a: { startsAt: Date; endsAt: Date }) => `${fmtTime(a.startsAt)} às ${fmtTime(a.endsAt)}`;
+  for (const a of appts) if (a.roomId === s.roomId) out.push({ which: "sala", text: `${a.room.name} ocupada das ${range(a)} (${a.professional.name})` });
+  for (const a of appts) if (a.professionalId === s.professionalId) out.push({ which: "profissional", text: `${a.professional.name} já atende das ${range(a)}` });
+  for (const a of appts) if (s.patientId && a.patientId === s.patientId) out.push({ which: "paciente", text: `o paciente já tem atendimento das ${range(a)}` });
+  for (const b of blocks) {
+    const who = b.professional?.name ?? b.room?.name ?? "Clínica";
+    out.push({ which: "bloqueio", text: `${who}: agenda bloqueada de ${fmtDateTime(b.startsAt)} a ${fmtDateTime(b.endsAt)} (${b.reason})` });
+  }
+  return out;
+}
+
 /**
- * Quais dos horários pedidos já estão ocupados (sala ou profissional)?
+ * Quais dos horários pedidos já estão ocupados (sala, profissional, paciente ou bloqueio)?
  * Usado para pular datas ocupadas num agendamento recorrente.
  */
 export async function findConflicts(items: NewAppointment[]): Promise<Set<number>> {
-  const serviceIds = [...new Set(items.map((i) => i.serviceId))];
-  const services = new Map((await db.service.findMany({ where: { id: { in: serviceIds } } })).map((s) => [s.id, s]));
+  const terms = await loadTerms(db, items);
   const busy = new Set<number>();
   await Promise.all(
     items.map(async (it, idx) => {
-      const dur = services.get(it.serviceId)?.durationMin ?? 0;
-      const endsAt = new Date(it.startsAt.getTime() + dur * 60_000);
-      const clash = await db.appointment.findFirst({
-        where: {
-          status: BUSY,
-          startsAt: { lt: endsAt },
-          endsAt: { gt: it.startsAt },
-          OR: [{ roomId: it.roomId }, { professionalId: it.professionalId }],
-          ...(it.rescheduledFromId ? { id: { not: it.rescheduledFromId } } : {}),
-        },
-        select: { id: true },
-      });
-      if (clash) busy.add(idx);
+      const endsAt = new Date(it.startsAt.getTime() + terms(it).durationMin * 60_000);
+      if ((await conflictsFor(db, { ...it, endsAt }, it.rescheduledFromId)).length) busy.add(idx);
     }),
   );
   return busy;
@@ -106,25 +140,24 @@ async function checkPackages(tx: Prisma.TransactionClient, items: (NewAppointmen
 
 /**
  * Cria um ou mais atendimentos numa única transação.
- * Se qualquer um conflitar (sala ou profissional), nenhum é criado.
+ * Se qualquer um conflitar (sala, profissional, paciente ou bloqueio), nenhum é criado, a não ser que o item
+ * traga um encaixe autorizado (overbook). Preço e duração vêm da tabela do convênio ou do particular.
  * Também cria o vínculo paciente ↔ profissional, usado nas permissões.
  */
 export async function createAppointments(items: NewAppointment[]) {
   if (items.length === 0) return [];
-  const serviceIds = [...new Set(items.map((i) => i.serviceId))];
-  const services = await db.service.findMany({ where: { id: { in: serviceIds } } });
-  const byId = new Map(services.map((s) => [s.id, s]));
+  const termsOf = await loadTerms(db, items);
 
   let current: Date = items[0].startsAt;
   try {
     return await db.$transaction(async (tx) => {
+      await lockSchedule(tx);
       const created = [];
       const withPackage: (NewAppointment & { packageId: string })[] = [];
       for (const item of items) {
-        const service = byId.get(item.serviceId);
-        if (!service) throw new Error("Serviço não encontrado");
+        const terms = termsOf(item);
         current = item.startsAt;
-        const endsAt = new Date(item.startsAt.getTime() + service.durationMin * 60_000);
+        const endsAt = new Date(item.startsAt.getTime() + terms.durationMin * 60_000);
         let packageId = item.packageId ?? null;
         if (item.rescheduledFromId) {
           const orig = await tx.appointment.update({ where: { id: item.rescheduledFromId }, data: { status: "REAGENDADO" } });
@@ -136,6 +169,9 @@ export async function createAppointments(items: NewAppointment[]) {
           const missed = await tx.appointment.findUnique({ where: { id: item.compensatesId }, select: { packageId: true, serviceId: true } });
           if (missed?.serviceId === item.serviceId) packageId = missed.packageId;
         }
+        const conflicts = await conflictsFor(tx, { ...item, endsAt });
+        if (conflicts.length && !item.overbook) throw new ScheduleConflictError(conflicts[0].which, item.startsAt, conflicts[0].text);
+        const overbooked = conflicts.length > 0;
         if (packageId) withPackage.push({ ...item, packageId });
         created.push(
           await tx.appointment.create({
@@ -147,8 +183,11 @@ export async function createAppointments(items: NewAppointment[]) {
               insuranceId: item.insuranceId ?? null,
               startsAt: item.startsAt,
               endsAt,
-              kind: item.kind ?? (item.compensatesId ? "ENCAIXE" : "REGULAR"),
-              priceCents: service.priceCents,
+              kind: item.kind ?? (item.compensatesId || item.overbook ? "ENCAIXE" : "REGULAR"),
+              overbooked,
+              overbookedBy: item.overbook?.authorizedBy ?? null,
+              overbookReason: item.overbook?.reason ?? null,
+              priceCents: terms.priceCents,
               compensatesId: item.compensatesId ?? null,
               rescheduledFromId: item.rescheduledFromId ?? null,
               notes: item.notes ?? null,
@@ -167,6 +206,7 @@ export async function createAppointments(items: NewAppointment[]) {
       return created;
     });
   } catch (err) {
+    if (err instanceof ScheduleConflictError || err instanceof UnknownServiceError) throw err;
     throw conflictFromError(err, current) ?? err;
   }
 }
@@ -176,6 +216,7 @@ export type MoveTarget = { startsAt: Date; professionalId?: string; roomId?: str
 /**
  * Remarca um atendimento (arrastar na agenda ou formulário "Remarcar"): muda horário,
  * profissional e/ou sala mantendo a duração. Só vale para atendimentos ainda não iniciados.
+ * Mudou o horário: a confirmação, a resposta e o lembrete eram do horário antigo e são limpos.
  * Devolve o antes e o depois, para a auditoria.
  */
 export async function moveAppointment(id: string, target: MoveTarget) {
@@ -188,10 +229,24 @@ export async function moveAppointment(id: string, target: MoveTarget) {
   const professionalId = target.professionalId ?? appt.professionalId;
   const roomId = target.roomId ?? appt.roomId;
   try {
+    const endsAt = new Date(target.startsAt.getTime() + duration);
+    const newTime = target.startsAt.getTime() !== appt.startsAt.getTime();
     const updated = await db.$transaction(async (tx) => {
+      await lockSchedule(tx);
+      const [clash] = await conflictsFor(tx, { professionalId, roomId, patientId: appt.patientId, startsAt: target.startsAt, endsAt }, id);
+      if (clash) throw new ScheduleConflictError(clash.which, target.startsAt, clash.text);
       const u = await tx.appointment.update({
         where: { id },
-        data: { startsAt: target.startsAt, endsAt: new Date(target.startsAt.getTime() + duration), professionalId, roomId },
+        data: {
+          startsAt: target.startsAt, endsAt, professionalId, roomId,
+          overbooked: false, // o novo horário está livre
+          ...(newTime
+            ? {
+                status: "AGENDADO", confirmedAt: null, confirmedById: null, confirmationOrigin: null,
+                patientReply: null, patientReplyAt: null, replyHandledAt: null, reminderSentAt: null, reminderSentBy: null,
+              }
+            : {}),
+        },
       });
       if (professionalId !== appt.professionalId) {
         await tx.careAssignment.upsert({
@@ -205,6 +260,7 @@ export async function moveAppointment(id: string, target: MoveTarget) {
     const pick = (a: typeof appt) => ({ startsAt: a.startsAt.toISOString(), professionalId: a.professionalId, roomId: a.roomId });
     return { before: pick(appt), after: pick(updated), patientId: appt.patientId };
   } catch (err) {
+    if (err instanceof ScheduleConflictError) throw err;
     throw conflictFromError(err, target.startsAt) ?? err;
   }
 }

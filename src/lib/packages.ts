@@ -35,6 +35,24 @@ export function packageBalance(total: number, noShowConsumes: boolean, appts: Pa
   return { total, used, scheduled, available: Math.max(0, total - used - scheduled), remaining: Math.max(0, total - used) };
 }
 
+export type PackageLight = "verde" | "amarelo" | "vermelho";
+
+/** Sinal do saldo: verde = suficiente, amarelo = perto do fim, vermelho = sem saldo (ou vencido). Limites em Configurações. */
+export function packageLight(
+  b: PackageBalance,
+  limits: { yellowAt: number; redAt: number },
+  expired = false,
+): PackageLight {
+  if (expired || b.remaining <= limits.redAt) return "vermelho";
+  return b.remaining <= limits.yellowAt ? "amarelo" : "verde";
+}
+
+export const LIGHT_LABEL: Record<PackageLight, string> = {
+  verde: "saldo suficiente",
+  amarelo: "perto do fim",
+  vermelho: "sem saldo",
+};
+
 export type PackageSituation = "ativo" | "esgotado" | "vencido" | "cancelado";
 
 export function packageSituation(

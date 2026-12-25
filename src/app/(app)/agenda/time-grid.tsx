@@ -2,8 +2,10 @@
 import { useEffect, useRef, useState } from "react";
 import { canMove, fmtHM, layoutLanes, snap, spDateOf, spMinutesOf, type ColorBy } from "@/lib/calendar";
 import { STATUS_LABEL } from "@/components/status";
-import { eventColor, tint } from "./colors";
-import type { CalEvent } from "./types";
+import { LightDot } from "@/components/package-light";
+import { LIGHT_LABEL } from "@/lib/packages";
+import { BLOCK_PATTERN, eventColor, tint } from "./colors";
+import type { CalBlock, CalEvent } from "./types";
 
 export type Column = {
   key: string;
@@ -15,7 +17,28 @@ export type Column = {
   professionalId?: string;
   roomId?: string;
   match: (e: CalEvent) => boolean;
+  /** Jornada do profissional neste dia; ausente = horário da clínica, lista vazia = não atende */
+  hours?: { startMin: number; endMin: number }[];
 };
+
+/** O bloqueio vale para esta coluna? O da clínica toda vale para todas. */
+function blocksColumn(b: CalBlock, col: Column): boolean {
+  if (!b.professionalId && !b.roomId) return true;
+  return b.professionalId ? b.professionalId === col.professionalId : b.roomId === col.roomId;
+}
+
+/** Partes do dia fora da jornada, para sombrear. */
+function offHours(hours: Column["hours"], start: number, end: number): { startMin: number; endMin: number }[] {
+  if (!hours) return [];
+  const out: { startMin: number; endMin: number }[] = [];
+  let from = start;
+  for (const h of [...hours].sort((a, b) => a.startMin - b.startMin)) {
+    if (h.startMin > from) out.push({ startMin: from, endMin: Math.min(h.startMin, end) });
+    from = Math.max(from, h.endMin);
+  }
+  if (from < end) out.push({ startMin: from, endMin: end });
+  return out;
+}
 
 export type SlotTarget = { date: string; min: number; professionalId?: string; roomId?: string };
 
@@ -24,6 +47,8 @@ const PX_PER_MIN = 1.6; // 1 hora = 96 px
 export function TimeGrid(props: {
   columns: Column[];
   events: CalEvent[];
+  blocks: CalBlock[];
+  onBlock: (b: CalBlock) => void;
   start: number;
   end: number;
   step: number;
@@ -133,6 +158,26 @@ export function TimeGrid(props: {
                   />
                 ))}
 
+                {offHours(col.hours, start, end).map((o) => (
+                  <div key={o.startMin} title="Fora do horário do profissional" className="pointer-events-none absolute inset-x-0 bg-gray-100/80" style={{ top: (o.startMin - start) * PX_PER_MIN, height: (o.endMin - o.startMin) * PX_PER_MIN }} />
+                ))}
+
+                {props.blocks.filter((b) => blocksColumn(b, col)).flatMap((b) => b.days.filter((d) => d.date === col.date && d.endMin > start && d.startMin < end).map((d) => {
+                  const top = Math.max(d.startMin, start);
+                  return (
+                    <button
+                      key={`${b.id}-${d.date}`}
+                      type="button"
+                      onClick={() => props.onBlock(b)}
+                      title={`Bloqueado: ${b.reason} (${b.who})`}
+                      className="absolute inset-x-0 z-[1] flex items-start overflow-hidden border-y border-gray-300 px-1.5 text-left text-[11px] text-gray-600"
+                      style={{ top: (top - start) * PX_PER_MIN, height: (Math.min(d.endMin, end) - top) * PX_PER_MIN, background: BLOCK_PATTERN }}
+                    >
+                      <span className="rounded bg-white/80 px-1 font-medium">🔒 {b.reason}</span>
+                    </button>
+                  );
+                }))}
+
                 {hover?.col === col.key && (
                   <div
                     className="pointer-events-none absolute inset-x-1 z-0 rounded border border-dashed px-1 text-[11px]"
@@ -207,17 +252,18 @@ function EventCard(props: {
       onDragStart={props.onDragStart}
       onDragEnd={props.onDragEnd}
       onClick={props.onClick}
-      title={`${fmtHM(ev.startMin)}–${fmtHM(ev.endMin)} · ${ev.patientName}\n${details}\n${STATUS_LABEL[ev.status]}${props.draggable ? "\nArraste para remarcar" : ""}`}
-      className={`absolute z-[5] overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-left text-xs shadow-sm transition hover:z-20 hover:shadow-md ${props.draggable ? "cursor-grab active:cursor-grabbing" : ""} ${faded ? "opacity-60" : ""} ${ev.status === "CANCELADO" ? "border-dashed" : ""}`}
+      title={`${fmtHM(ev.startMin)}–${fmtHM(ev.endMin)} · ${ev.patientName}\n${details}\n${STATUS_LABEL[ev.status]}${ev.kind === "ENCAIXE" ? "\nEncaixe" : ""}${ev.packageLight && ev.packageLight !== "verde" ? `\nPacote ${LIGHT_LABEL[ev.packageLight]}` : ""}${props.draggable ? "\nArraste para remarcar" : ""}`}
+      className={`absolute z-[5] overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-left text-xs shadow-sm transition hover:z-20 hover:shadow-md ${props.draggable ? "cursor-grab active:cursor-grabbing" : ""} ${faded ? "opacity-60" : ""} ${ev.status === "CANCELADO" ? "border-dashed" : ""} ${ev.kind === "ENCAIXE" ? "outline-2 -outline-offset-2 outline-dashed outline-amber-500" : ""}`}
       style={{
         ...props.style,
         borderLeftColor: color,
-        background: ev.status === "FALTOU" ? "repeating-linear-gradient(45deg,#fff1f2,#fff1f2 6px,#ffe4e6 6px,#ffe4e6 12px)" : tint(color),
+        background: ev.status === "FALTOU" ? "repeating-linear-gradient(45deg,#fff1f2,#fff1f2 6px,#ffe4e6 6px,#ffe4e6 12px)" : `linear-gradient(${tint(color)}, ${tint(color)}), #fff`,
       }}
     >
       <div className="flex items-center gap-1 leading-tight">
         <span className="font-semibold text-gray-800">{fmtHM(ev.startMin)}</span>
         <StatusIcon ev={ev} />
+        {ev.packageLight && <LightDot light={ev.packageLight} />}
         <span className={`truncate font-medium text-gray-900 ${struck ? "line-through" : ""}`}>{ev.patientName}</span>
       </div>
       {!props.compact && <div className="truncate leading-tight text-gray-600">{details}</div>}
