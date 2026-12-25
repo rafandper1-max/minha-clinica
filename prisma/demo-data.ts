@@ -4,6 +4,7 @@
  *
  *   npx tsx prisma/demo-data.ts            cria (ou recria) os dados fictícios
  *   npx tsx prisma/demo-data.ts --financeiro   só (re)cria o financeiro fictício de jan/2026 a mar/2027, sem mexer em pacientes nem na agenda
+ *   npx tsx prisma/demo-data.ts --convenios   só (re)cria lotes, recebimentos e glosas fictícios dos convênios fictícios
  *   npx tsx prisma/demo-data.ts --limpar   apaga só os dados fictícios
  *
  * Tudo o que este script cria é marcado: pacientes com código "DEMO-…", profissionais e convênios
@@ -17,6 +18,7 @@ import { PrismaClient, type AppointmentStatus, type Council, type PayModel, type
 import { ClientConfigSchema } from "../src/lib/client-config";
 import { addDays, spDateTime, todaySP } from "../src/lib/format";
 import { nextOpenDay, weekStart, weekday } from "../src/lib/calendar";
+import { criarConvenios, limparConvenios } from "./demo-convenios";
 import { criarFinanceiro, limparFinanceiro } from "./demo-finance";
 
 const db = new PrismaClient();
@@ -35,6 +37,7 @@ const rnd = () => {
 const pick = <T,>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)];
 
 async function limpar() {
+  await limparConvenios(db);
   await limparFinanceiro(db);
   const patients = await db.patient.findMany({ where: { legacyCode: { startsWith: CODE } }, select: { id: true } });
   const pros = await db.professional.findMany({ where: { name: { endsWith: TAG } }, select: { id: true } });
@@ -116,6 +119,11 @@ async function conferirBancoDeTeste() {
     console.error("Se for mesmo uma instalação de teste, rode de novo com --forcar.");
     process.exit(1);
   }
+}
+
+async function convenios() {
+  const c = await criarConvenios(db);
+  console.log(`Convênios fictícios: ${c.batches} lotes e ${c.appts} atendimentos preparados para a conferência.`);
 }
 
 async function financeiro() {
@@ -373,6 +381,7 @@ async function criar() {
 
   const pront = await prontuarioFicticio(patients.map((p) => p.id), now);
 
+  await convenios();
   const fin = await criarFinanceiro(db);
   console.log(`Criados: ${patients.length} pacientes fictícios, ${pros.length} profissionais fictícios e ${count} atendimentos`);
   console.log(`Prontuário: ${pront.notes} anotações de atendimento e ${pront.exams} exames fictícios.`);
@@ -508,6 +517,6 @@ async function prontuarioFicticio(patientIds: string[], now: Date) {
   return { notes, exams };
 }
 
-(args.has("--limpar") ? limpar() : args.has("--financeiro") ? financeiro() : criar())
+(args.has("--limpar") ? limpar() : args.has("--convenios") ? convenios() : args.has("--financeiro") ? financeiro() : criar())
   .catch((e) => { console.error(e); process.exitCode = 1; })
   .finally(() => db.$disconnect());

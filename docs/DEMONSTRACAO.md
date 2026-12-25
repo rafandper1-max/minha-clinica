@@ -42,3 +42,7 @@ CLIENTE=inayara-curti npm run demo:criar
 CLIENTE=inayara-curti npm run demo:financeiro
 CLIENTE=inayara-curti npm run demo:limpar
 ```
+
+## Convênios fictícios
+
+`npm run demo:convenios` (re)cria só as autorizações, os lotes, os recebimentos e as glosas dos convênios fictícios, sem mexer em pacientes nem na agenda. `demo:criar` já inclui essa parte e `demo:limpar` a remove.

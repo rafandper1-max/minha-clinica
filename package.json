@@ -12,6 +12,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "demo:criar": "tsx prisma/demo-data.ts",
     "demo:financeiro": "tsx prisma/demo-data.ts --financeiro",
+    "demo:convenios": "tsx prisma/demo-data.ts --convenios",
     "demo:limpar": "tsx prisma/demo-data.ts --limpar",
     "postinstall": "prisma generate"
   },
