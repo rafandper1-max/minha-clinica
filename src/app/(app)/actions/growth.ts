@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { setSetting, getGrowthSettings } from "@/lib/settings";
-import { safeReviewUrl } from "@/lib/growth";
+import { DEFAULT_WAITLIST_RULES, safeReviewUrl, type WaitlistRules } from "@/lib/growth";
 
 const OUTREACH_KINDS = ["retorno", "pos_avaliacao", "aniversario"] as const;
 
@@ -30,6 +30,7 @@ const WaitSchema = z.object({
   patientId: z.string().min(1),
   professionalId: z.string().optional().transform((v) => v || null),
   serviceId: z.string().optional().transform((v) => v || null),
+  priority: z.coerce.number().int().min(0).max(2).default(0),
   notes: z.string().trim().max(300).optional().transform((v) => v || null),
 });
 
@@ -67,6 +68,35 @@ export async function updateWaitlist(form: FormData) {
   await audit(user.id, `lista_espera_${action}`, "WaitlistEntry", id);
   revalidatePath("/oportunidades");
   revalidatePath(`/pacientes/${e.patientId}`);
+}
+
+/** Muda a prioridade de quem está na lista de espera. */
+export async function setWaitlistPriority(form: FormData) {
+  const user = await requireUser("growth:work");
+  const id = String(form.get("id") ?? "");
+  const priority = Number(form.get("priority"));
+  if (![0, 1, 2].includes(priority)) return;
+  const e = await db.waitlistEntry.findUnique({ where: { id }, select: { priority: true } });
+  if (!e || e.priority === priority) return;
+  await db.waitlistEntry.update({ where: { id }, data: { priority } });
+  await audit(user.id, "lista_espera_prioridade", "WaitlistEntry", id, { prioridade: { de: e.priority, para: priority } });
+  revalidatePath("/oportunidades");
+}
+
+/** Pontos de cada critério de prioridade da lista de espera. */
+export async function saveWaitlistRules(_prev: { ok: boolean; message: string } | null, form: FormData) {
+  const user = await requireUser("setup:write");
+  const rules = {} as WaitlistRules;
+  for (const k of Object.keys(DEFAULT_WAITLIST_RULES) as (keyof WaitlistRules)[]) {
+    const raw = String(form.get(k) ?? "").trim();
+    const n = Number(raw);
+    if (!raw || !Number.isInteger(n) || n < 0 || n > 100) return { ok: false, message: "Use números inteiros de 0 a 100." };
+    rules[k] = n;
+  }
+  await setSetting("espera.regras", JSON.stringify(rules));
+  await audit(user.id, "editar", "Setting", "espera.regras", rules);
+  revalidatePath("/oportunidades");
+  return { ok: true, message: "Critérios salvos." };
 }
 
 /** Marca (ou desmarca) que a pesquisa de satisfação foi enviada para este atendimento. */

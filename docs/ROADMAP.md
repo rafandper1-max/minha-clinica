@@ -67,7 +67,8 @@ Detalhes, oportunidades de negócio e preços sugeridos: aba "Plano 2027" do pla
 - Prontuário: anamnese, diagnóstico (CID), evolução por sessão (modelos separados para fono e psicologia), plano terapêutico, encaminhamentos, medicações
 - Evolução assinada vira imutável (correção por adendo); sigilo da psicologia: só o psicólogo responsável lê
 - Exames: audiometria, PEATE/BERA, processamento auditivo, avaliações neuropsicológicas, laudos externos; arquivo + resultado estruturado + validade + gráfico evolutivo
-- WhatsApp oficial (Meta): lembrete 24 h antes, confirmação por botão, aviso de falta
+- [x] WhatsApp oficial (Meta): confirmação 48 h, 24 h e no dia, por botão, e aviso de chegada ao profissional. Vem desligado ([WHATSAPP-AUTOMATICO.md](WHATSAPP-AUTOMATICO.md))
+- WhatsApp oficial: aviso de falta
 - Alertas clínicos: paciente sem retorno, plano terapêutico vencido
 
 Pré-requisito em paralelo: número de WhatsApp verificado na Meta e modelos de mensagem aprovados.

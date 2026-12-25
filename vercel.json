@@ -3,5 +3,6 @@
   "framework": "nextjs",
   "regions": ["gru1"],
   "buildCommand": "bash scripts/vercel-build.sh",
+  "crons": [{ "path": "/api/tarefas/mensagens", "schedule": "* * * * *" }],
   "git": { "deploymentEnabled": { "**": false, "main": true } }
 }

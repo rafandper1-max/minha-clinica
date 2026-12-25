@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import { audit, changes } from "@/lib/audit";
 import { requireUser, type CurrentUser } from "@/lib/auth";
 import { getWhatsAppMode, setSetting } from "@/lib/settings";
+import { normalizePhone } from "@/lib/contacts";
 import { parseMoney } from "@/lib/money";
 
 export type SetupState = { ok: boolean; message: string } | null;
@@ -176,6 +177,7 @@ const ProfessionalSchema = z.object({
   councilNumber: z.string().trim().min(1, "Informe o número do conselho"),
   specialtyId: z.string().min(1, "Escolha a especialidade"),
   color,
+  phone: z.string().optional().transform((v) => (v?.trim() ? normalizePhone(v) : null)).pipe(z.string().regex(/^55\d{10,11}$/, "WhatsApp do profissional: use DDD e número").nullable()),
   payModel: z.enum(["NENHUM", "POR_HORA", "POR_ATENDIMENTO", "PERCENTUAL"]).default("NENHUM"),
   payRate: z.string().optional().transform((v) => (v?.trim() ? Math.round(parseMoney(v) * 100) : null)).pipe(z.number({ message: "Valor inválido" }).nonnegative("Valor inválido").nullable()),
   payPercent: z.string().optional().transform((v) => (v?.trim() ? Number(v.replace(",", ".")) : null)).pipe(z.number({ message: "Percentual inválido" }).min(0).max(100, "Percentual até 100").nullable()),
@@ -207,7 +209,7 @@ export async function saveProfessional(_prev: SetupState, form: FormData): Promi
   if (!before) return { ok: false, message: "Profissional não encontrado." };
   await db.professional.update({ where: { id: pid }, data });
   if (before.userId && before.name !== data.name) await db.user.update({ where: { id: before.userId }, data: { name: data.name } });
-  await audit(admin.id, "editar", "Professional", pid, changes(before, data, ["name", "council", "councilNumber", "specialtyId", "color", "payModel", "payRateCents", "payPercent", "payNoShow", "pixKey", "payNotes"]));
+  await audit(admin.id, "editar", "Professional", pid, changes(before, data, ["name", "council", "councilNumber", "specialtyId", "color", "phone", "payModel", "payRateCents", "payPercent", "payNoShow", "pixKey", "payNotes"]));
   return done("Alterações salvas.");
 }
 

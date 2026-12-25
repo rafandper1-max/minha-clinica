@@ -16,6 +16,7 @@ export function agendaTabs(role: Role): NavTab[] {
   return [
     ...(can(role, "schedule:read") ? [{ key: "agenda", href: "/agenda", label: "Agenda" }] : []),
     ...(can(role, "schedule:write") ? [{ key: "lembretes", href: "/lembretes", label: "Lembretes" }] : []),
+    ...(can(role, "schedule:write") ? [{ key: "mensagens", href: "/mensagens", label: "Mensagens automáticas" }] : []),
     ...(can(role, "absences:financial") || can(role, "schedule:write") ? [{ key: "faltas", href: "/faltas", label: "Faltas" }] : []),
     ...(can(role, "packages:write") ? [{ key: "renovacoes", href: "/renovacoes", label: "Renovações" }] : []),
     ...(can(role, "growth:work") ? [{ key: "oportunidades", href: "/oportunidades", label: "Oportunidades" }] : []),

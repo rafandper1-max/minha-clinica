@@ -52,6 +52,9 @@ async function limpar() {
     db.clinicalNote.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } }),
     db.exam.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } }),
   ]);
+  const recWhere = { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] };
+  await db.sessionRecording.deleteMany({ where: recWhere });
+  await db.recordingConsent.deleteMany({ where: { patientId: { in: pIds } } });
   // Desfaz as ligações remarcação/compensação/fechamento antes de apagar
   await db.appointment.updateMany({ where: { OR: [apptWhere, { payoutId: { in: payoutIds } }] }, data: { rescheduledFromId: null, compensatesId: null, payoutId: null } });
   await db.workLog.deleteMany({ where: { professionalId: { in: proIds } } });

@@ -9,7 +9,7 @@ const tabs = (role: Role, group: string) => navItems({ role }).find((i) => i.key
 describe("menu agrupado", () => {
   it("faltas, renovações, lembretes e oportunidades ficam dentro da Agenda", () => {
     expect(keys("SECRETARIA")).toEqual(["hoje", "agenda", "pacientes", "financeiro"]);
-    expect(tabs("SECRETARIA", "agenda")).toEqual(["agenda", "lembretes", "faltas", "renovacoes", "oportunidades"]);
+    expect(tabs("SECRETARIA", "agenda")).toEqual(["agenda", "lembretes", "mensagens", "faltas", "renovacoes", "oportunidades"]);
     for (const role of ["PROPRIETARIO", "ADMINISTRADOR", "SECRETARIA"] as Role[]) {
       expect(keys(role)).not.toContain("faltas");
       expect(keys(role)).not.toContain("oportunidades");
