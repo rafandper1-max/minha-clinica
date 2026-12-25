@@ -3,8 +3,9 @@ import { db } from "./db";
 import { addDays, dayRangeSP, todaySP } from "./format";
 import { spDateOf, spMinutesOf, weekday } from "./calendar";
 import { pickWhatsApp } from "./whatsapp";
+import { getWaitlistRules } from "./settings";
 import {
-  DAY_MS, EVALUATION_WINDOW_DAYS, daysUntilBirthday, npsSummary, outreachAllowed, turningAge, waitlistMatches, type NpsSummary,
+  DAY_MS, EVALUATION_WINDOW_DAYS, daysUntilBirthday, npsSummary, outreachAllowed, turningAge, byWaitlistPriority, waitlistMatches, waitlistScore, type NpsSummary,
 } from "./growth";
 
 const ACTIVE = ["AGENDADO", "CONFIRMADO"] as const;
@@ -177,6 +178,32 @@ export async function sourceReport(days = 365, now = new Date()): Promise<Source
   return [...rows.values()].sort((a, b) => b.patients - a.patients);
 }
 
+/** Lista de espera na ordem de prioridade definida pela clínica, com os motivos da posição. */
+export async function rankedWaitlist(now = new Date()) {
+  const [rules, entries] = await Promise.all([
+    getWaitlistRules(),
+    db.waitlistEntry.findMany({
+      where: { status: "AGUARDANDO", patient: { active: true } },
+      include: {
+        professional: { select: { name: true } },
+        service: { select: { name: true, durationMin: true } },
+        patient: {
+          select: {
+            id: true, name: true, birthDate: true, ...contactSelect,
+            appointments: { where: { status: "REALIZADO", startsAt: { gte: new Date(now.getTime() - 60 * DAY_MS) } }, select: { id: true }, take: 1 },
+          },
+        },
+      },
+    }),
+  ]);
+  return entries
+    .map((e) => ({
+      ...e,
+      ...waitlistScore({ createdAt: e.createdAt, priority: e.priority, birthDate: e.patient.birthDate?.toISOString().slice(0, 10) ?? null, inTreatment: e.patient.appointments.length > 0 }, rules, now),
+    }))
+    .sort(byWaitlistPriority);
+}
+
 export type FreedSlot = {
   key: string;
   professionalId: string;
@@ -186,47 +213,50 @@ export type FreedSlot = {
   date: string;
   minutes: number;
   durationMin: number;
-  candidates: { entryId: string; patientId: string; patientName: string; notes: string | null; whatsapp: ReturnType<typeof pickWhatsApp> }[];
+  candidates: { entryId: string; patientId: string; patientName: string; notes: string | null; reasons: string[]; whatsapp: ReturnType<typeof pickWhatsApp> }[];
 };
 
 /**
  * Horários liberados por cancelamento ou remarcação nos próximos `ahead` dias que ainda estão livres
- * (nenhum atendimento ativo do mesmo profissional no horário), com quem da lista de espera encaixa.
+ * (profissional e sala sem atendimento ativo nem bloqueio no horário), com quem da lista de espera encaixa, por prioridade.
  */
 export async function freedSlots(ahead = 14, now = new Date()): Promise<FreedSlot[]> {
   const end = dayRangeSP(addDays(todaySP(now), ahead)).end;
   const freed = await db.appointment.findMany({
     where: { status: { in: ["CANCELADO", "REAGENDADO"] }, startsAt: { gte: now, lt: end } },
     orderBy: { startsAt: "asc" },
-    select: { startsAt: true, endsAt: true, professionalId: true, patientId: true, professional: { select: { name: true } }, service: { select: { name: true } }, room: { select: { name: true } } },
+    select: { startsAt: true, endsAt: true, professionalId: true, roomId: true, patientId: true, professional: { select: { name: true } }, service: { select: { name: true } }, room: { select: { name: true } } },
   });
   if (!freed.length) return [];
-  const [busy, waiting] = await Promise.all([
+  const [busy, blocks, waiting] = await Promise.all([
     db.appointment.findMany({
-      where: { status: { in: [...ACTIVE] }, professionalId: { in: [...new Set(freed.map((f) => f.professionalId))] }, startsAt: { lt: end }, endsAt: { gt: now } },
-      select: { professionalId: true, startsAt: true, endsAt: true },
+      where: { status: { in: [...ACTIVE] }, startsAt: { lt: end }, endsAt: { gt: now } },
+      select: { professionalId: true, roomId: true, startsAt: true, endsAt: true },
     }),
-    db.waitlistEntry.findMany({
-      where: { status: "AGUARDANDO", patient: { active: true } },
-      orderBy: { createdAt: "asc" },
-      select: { id: true, patientId: true, professionalId: true, periods: true, weekdays: true, notes: true, patient: { select: { name: true, ...contactSelect } } },
+    db.scheduleBlock.findMany({
+      where: { removedAt: null, startsAt: { lt: end }, endsAt: { gt: now } },
+      select: { professionalId: true, roomId: true, startsAt: true, endsAt: true },
     }),
+    rankedWaitlist(now),
   ]);
   const out = new Map<string, FreedSlot>();
   for (const f of freed) {
     const key = `${f.professionalId}|${f.startsAt.toISOString()}`;
     if (out.has(key)) continue;
-    if (busy.some((b) => b.professionalId === f.professionalId && b.startsAt < f.endsAt && b.endsAt > f.startsAt)) continue;
+    if (busy.some((b) => (b.professionalId === f.professionalId || b.roomId === f.roomId) && b.startsAt < f.endsAt && b.endsAt > f.startsAt)) continue;
+    // Bloqueio sem profissional nem sala vale para a clínica inteira
+    if (blocks.some((b) => ((!b.professionalId && !b.roomId) || b.professionalId === f.professionalId || b.roomId === f.roomId) && b.startsAt < f.endsAt && b.endsAt > f.startsAt)) continue;
     const date = spDateOf(f.startsAt);
     const minutes = spMinutesOf(f.startsAt);
     const slot = { professionalId: f.professionalId, weekday: weekday(date), minutes };
+    const durationMin = Math.round((f.endsAt.getTime() - f.startsAt.getTime()) / 60000);
     out.set(key, {
       key, professionalId: f.professionalId, professionalName: f.professional.name, serviceName: f.service.name, roomName: f.room.name, date, minutes,
-      durationMin: Math.round((f.endsAt.getTime() - f.startsAt.getTime()) / 60000),
+      durationMin,
       candidates: waiting
-        .filter((w) => w.patientId !== f.patientId && waitlistMatches(w, slot))
+        .filter((w) => w.patientId !== f.patientId && waitlistMatches(w, slot) && (!w.service || w.service.durationMin <= durationMin))
         .slice(0, 5)
-        .map((w) => ({ entryId: w.id, patientId: w.patientId, patientName: w.patient.name, notes: w.notes, whatsapp: wa(w.patient) })),
+        .map((w) => ({ entryId: w.id, patientId: w.patientId, patientName: w.patient.name, notes: w.notes, reasons: w.reasons, whatsapp: wa(w.patient) })),
     });
   }
   return [...out.values()];

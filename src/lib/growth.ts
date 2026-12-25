@@ -125,3 +125,59 @@ export function safeReviewUrl(url: string | null | undefined): string | null {
     return null;
   }
 }
+
+/* ---------------- Prioridade na lista de espera ---------------- */
+
+export const PRIORITY_LABEL = ["Normal", "Preferencial", "Urgente"] as const;
+
+/** Pontos de cada critério, definidos pela clínica em Configurações › Oportunidades. */
+export type WaitlistRules = { semana: number; preferencial: number; urgente: number; crianca: number; idoso: number; tratamento: number };
+export const DEFAULT_WAITLIST_RULES: WaitlistRules = { semana: 1, preferencial: 5, urgente: 15, crianca: 2, idoso: 3, tratamento: 3 };
+export const WAITLIST_RULE_LABEL: Record<keyof WaitlistRules, string> = {
+  semana: "Cada semana de espera",
+  urgente: "Marcado como urgente",
+  preferencial: "Marcado como preferencial",
+  idoso: "60 anos ou mais",
+  crianca: "Criança de até 11 anos",
+  tratamento: "Já está em tratamento na clínica",
+};
+
+export type WaitlistPerson = { createdAt: Date; priority: number; birthDate: string | null; inTreatment: boolean };
+
+/** Pontuação de quem espera, com os motivos para a recepção conferir. */
+export function waitlistScore(p: WaitlistPerson, r: WaitlistRules, now: Date): { score: number; reasons: string[] } {
+  const weeks = Math.max(0, Math.floor((now.getTime() - p.createdAt.getTime()) / (7 * DAY_MS)));
+  const today = now.toISOString().slice(0, 10);
+  const age = p.birthDate ? turningAge(p.birthDate, today) - (daysUntilBirthday(p.birthDate, today) === 0 ? 0 : 1) : null;
+  const parts: [boolean, number, string][] = [
+    [p.priority === 2, r.urgente, "urgente"],
+    [p.priority === 1, r.preferencial, "preferencial"],
+    [age !== null && age >= 60, r.idoso, "60 anos ou mais"],
+    [age !== null && age < 12, r.crianca, "criança"],
+    [p.inTreatment, r.tratamento, "em tratamento"],
+    [weeks > 0, weeks * r.semana, `${weeks} semana${weeks === 1 ? "" : "s"} de espera`],
+  ];
+  const hit = parts.filter(([on, points]) => on && points > 0);
+  return { score: hit.reduce((s, [, points]) => s + points, 0), reasons: hit.map(([, , label]) => label) };
+}
+
+/** Maior pontuação primeiro; no empate, quem entrou antes. */
+export function byWaitlistPriority(a: { score: number; createdAt: Date }, b: { score: number; createdAt: Date }): number {
+  return b.score - a.score || a.createdAt.getTime() - b.createdAt.getTime();
+}
+
+/** Lê os pontos salvos; valor ausente ou inválido volta ao padrão. */
+export function parseWaitlistRules(raw: string | null | undefined): WaitlistRules {
+  let saved: Record<string, unknown> = {};
+  try {
+    saved = (JSON.parse(raw ?? "{}") as Record<string, unknown> | null) ?? {};
+  } catch {
+    // texto ilegível: fica o padrão
+  }
+  return Object.fromEntries(
+    Object.entries(DEFAULT_WAITLIST_RULES).map(([k, def]) => {
+      const v = saved[k];
+      return [k, typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 100 ? v : def];
+    }),
+  ) as WaitlistRules;
+}

@@ -3,6 +3,8 @@
  * (as 2 semanas anteriores, a atual e as 2 seguintes), com todos os status da jornada.
  *
  *   npx tsx prisma/demo-data.ts            cria (ou recria) os dados fictícios
+ *   npx tsx prisma/demo-data.ts --financeiro   só (re)cria o financeiro fictício de jan/2026 a mar/2027, sem mexer em pacientes nem na agenda
+ *   npx tsx prisma/demo-data.ts --convenios   só (re)cria lotes, recebimentos e glosas fictícios dos convênios fictícios
  *   npx tsx prisma/demo-data.ts --limpar   apaga só os dados fictícios
  *
  * Tudo o que este script cria é marcado: pacientes com código "DEMO-…", profissionais e convênios
@@ -16,6 +18,8 @@ import { PrismaClient, type AppointmentStatus, type Council, type PayModel, type
 import { ClientConfigSchema } from "../src/lib/client-config";
 import { addDays, spDateTime, todaySP } from "../src/lib/format";
 import { nextOpenDay, weekStart, weekday } from "../src/lib/calendar";
+import { criarConvenios, limparConvenios } from "./demo-convenios";
+import { criarFinanceiro, limparFinanceiro } from "./demo-finance";
 
 const db = new PrismaClient();
 const TAG = " (fictício)";
@@ -33,6 +37,8 @@ const rnd = () => {
 const pick = <T,>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)];
 
 async function limpar() {
+  await limparConvenios(db);
+  await limparFinanceiro(db);
   const patients = await db.patient.findMany({ where: { legacyCode: { startsWith: CODE } }, select: { id: true } });
   const pros = await db.professional.findMany({ where: { name: { endsWith: TAG } }, select: { id: true } });
   const pIds = patients.map((p) => p.id);
@@ -49,6 +55,9 @@ async function limpar() {
     db.clinicalNote.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } }),
     db.exam.deleteMany({ where: { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] } }),
   ]);
+  const recWhere = { OR: [{ patientId: { in: pIds } }, { professionalId: { in: proIds } }] };
+  await db.sessionRecording.deleteMany({ where: recWhere });
+  await db.recordingConsent.deleteMany({ where: { patientId: { in: pIds } } });
   // Desfaz as ligações remarcação/compensação/fechamento antes de apagar
   await db.appointment.updateMany({ where: { OR: [apptWhere, { payoutId: { in: payoutIds } }] }, data: { rescheduledFromId: null, compensatesId: null, payoutId: null } });
   await db.workLog.deleteMany({ where: { professionalId: { in: proIds } } });
@@ -102,16 +111,32 @@ const busy = new Map<string, Slot[]>();
 const isFree = (key: string, s: Slot) => !(busy.get(key) ?? []).some((b) => b.start < s.end && s.start < b.end);
 const take = (key: string, s: Slot) => busy.set(key, [...(busy.get(key) ?? []), s]);
 
-async function criar() {
-  const slug = process.env.CLIENTE ?? "_modelo";
-  const cfg = ClientConfigSchema.parse(JSON.parse(fs.readFileSync(path.join(process.cwd(), "clientes", slug, "cliente.json"), "utf8")));
-
+/** Trava: com pacientes reais no banco, só continua com --forcar. */
+async function conferirBancoDeTeste() {
   const real = await db.patient.count({ where: { NOT: [{ legacyCode: { startsWith: CODE } }, { name: { contains: "(demo)" } }] } });
   if (real > 0 && !args.has("--forcar")) {
     console.error(`Este banco já tem ${real} paciente(s) que não são fictícios. Por segurança, nada foi feito.`);
     console.error("Se for mesmo uma instalação de teste, rode de novo com --forcar.");
     process.exit(1);
   }
+}
+
+async function convenios() {
+  const c = await criarConvenios(db);
+  console.log(`Convênios fictícios: ${c.batches} lotes e ${c.appts} atendimentos preparados para a conferência.`);
+}
+
+async function financeiro() {
+  await conferirBancoDeTeste();
+  const f = await criarFinanceiro(db);
+  console.log(`Financeiro fictício (jan/2026 a mar/2027): ${f.entries} lançamentos e ${f.payouts} fechamentos de profissionais.`);
+}
+
+async function criar() {
+  const slug = process.env.CLIENTE ?? "_modelo";
+  const cfg = ClientConfigSchema.parse(JSON.parse(fs.readFileSync(path.join(process.cwd(), "clientes", slug, "cliente.json"), "utf8")));
+
+  await conferirBancoDeTeste();
   await limpar(); // recriar do zero: as datas acompanham o dia de hoje
 
   const specialties = await db.specialty.findMany({ where: { active: true }, include: { services: { where: { active: true } } } });
@@ -138,17 +163,18 @@ async function criar() {
     pros.push({ ...pro, services: s.services, home: rooms.find((r) => p.room.test(r.name)) ?? rooms[i % rooms.length] });
   }
 
-  // Convênios: os já cadastrados mais dois fictícios
-  for (const n of ["Saúde Mais", "Vida Plena"]) await db.insuranceProvider.create({ data: { name: n + TAG } });
+  // Convênios: os já cadastrados mais dois fictícios (um fictício usado por paciente real sobrevive à limpeza)
+  for (const n of ["Saúde Mais", "Vida Plena"]) await db.insuranceProvider.upsert({ where: { name: n + TAG }, create: { name: n + TAG }, update: { active: true } });
   const insurers = (await db.insuranceProvider.findMany({ where: { active: true } })).filter((i) => !/particular/i.test(i.name));
 
   // Tabela de preços e regras do contrato dos convênios fictícios (valores inventados)
   for (const [i, conv] of insurers.filter((x) => x.name.endsWith(TAG)).entries()) {
-    await db.insuranceContract.create({
-      data: { insuranceId: conv.id, requiresAuthorization: i === 0, requiresGuide: true, authorizationValidityDays: 30, billingDeadlineDays: 60, paymentTermDays: 30, requiredDocuments: ["Pedido médico"] },
+    await db.insuranceContract.upsert({
+      where: { insuranceId: conv.id }, update: {},
+      create: { insuranceId: conv.id, requiresAuthorization: i === 0, requiresGuide: true, authorizationValidityDays: 30, billingDeadlineDays: 60, paymentTermDays: 30, requiredDocuments: ["Pedido médico"] },
     });
     const sessions = specialties.flatMap((s) => s.services).filter((s) => s.kind === "SESSAO" || s.kind === "EXAME");
-    for (const s of sessions) await db.insurancePrice.create({ data: { insuranceId: conv.id, serviceId: s.id, priceCents: i === 0 ? 8500 : 7200, maxSessions: 10 } });
+    for (const s of sessions) await db.insurancePrice.upsert({ where: { insuranceId_serviceId: { insuranceId: conv.id, serviceId: s.id } }, update: {}, create: { insuranceId: conv.id, serviceId: s.id, priceCents: i === 0 ? 8500 : 7200, maxSessions: 10 } });
   }
   // Almoço de todos os profissionais fictícios, da semana atual em diante
   const blockMonday = weekStart(todaySP());
@@ -355,8 +381,11 @@ async function criar() {
 
   const pront = await prontuarioFicticio(patients.map((p) => p.id), now);
 
+  await convenios();
+  const fin = await criarFinanceiro(db);
   console.log(`Criados: ${patients.length} pacientes fictícios, ${pros.length} profissionais fictícios e ${count} atendimentos`);
   console.log(`Prontuário: ${pront.notes} anotações de atendimento e ${pront.exams} exames fictícios.`);
+  console.log(`Financeiro: ${fin.entries} lançamentos e ${fin.payouts} fechamentos fictícios (jan/2026 a mar/2027).`);
   console.log(`(de ${addDays(firstMonday, 0)} a ${addDays(firstMonday, 34)}; lembretes para ${reminderDay}).`);
 }
 
@@ -488,6 +517,6 @@ async function prontuarioFicticio(patientIds: string[], now: Date) {
   return { notes, exams };
 }
 
-(args.has("--limpar") ? limpar() : criar())
+(args.has("--limpar") ? limpar() : args.has("--convenios") ? convenios() : args.has("--financeiro") ? financeiro() : criar())
   .catch((e) => { console.error(e); process.exitCode = 1; })
   .finally(() => db.$disconnect());

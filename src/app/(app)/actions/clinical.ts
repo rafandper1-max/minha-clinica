@@ -8,6 +8,8 @@ import { patientScope, requireUser } from "@/lib/auth";
 import { canAddendum, canEditNote, canWriteClinical, clinicalViewer, isConfidential, normalizeCid } from "@/lib/clinical";
 import { spDateOf } from "@/lib/calendar";
 import { todaySP } from "@/lib/format";
+import { signBlock } from "@/lib/recording/policy";
+import { closeForNote } from "@/lib/recording/service";
 
 export type ClinicalResult = { ok: boolean; message: string } | null;
 
@@ -38,6 +40,8 @@ export async function saveClinicalNote(_prev: ClinicalResult, form: FormData): P
   const parsed = NoteSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: "Escreva o registro do atendimento (mínimo 3 caracteres) e informe a data." };
   const d = parsed.data;
+  const blocked = d.sign && signBlock(d.content);
+  if (blocked) return { ok: false, message: blocked };
   const { user, viewer, patient } = await chartAccess(d.patientId);
   if (!canWriteClinical(viewer)) return { ok: false, message: "Só profissionais com cadastro ativo podem escrever no prontuário." };
   if (!patient) return { ok: false, message: "Paciente não encontrado ou fora da sua lista." };
@@ -71,6 +75,7 @@ export async function saveClinicalNote(_prev: ClinicalResult, form: FormData): P
       await db.clinicalNote.update({ where: { id: note.id }, data });
       noteId = note.id;
       await audit(user.id, d.sign ? "editar_assinar" : "editar_rascunho", "ClinicalNote", note.id, { paciente: d.patientId });
+      if (d.sign) await closeForNote(note.id, true);
     } else {
       const note = await db.clinicalNote.create({
         data: { ...data, patientId: d.patientId, professionalId: viewer.professionalId, authorId: user.id, confidential: isConfidential(pro.council) },
@@ -93,8 +98,9 @@ export async function signClinicalNote(form: FormData) {
   const note = await db.clinicalNote.findUnique({ where: { id } });
   if (!note) return;
   const { user, viewer, patient } = await chartAccess(note.patientId);
-  if (!patient || !canEditNote(viewer, note)) return;
+  if (!patient || !canEditNote(viewer, note) || signBlock(note.content)) return;
   await db.clinicalNote.update({ where: { id }, data: { signedAt: new Date() } });
+  await closeForNote(id, true);
   await audit(user.id, "assinar", "ClinicalNote", id, { paciente: note.patientId });
   revalidatePath(`/pacientes/${note.patientId}/prontuario`);
   revalidatePath("/");
@@ -107,6 +113,7 @@ export async function discardClinicalDraft(form: FormData) {
   if (!note) return;
   const { user, viewer, patient } = await chartAccess(note.patientId);
   if (!patient || !canEditNote(viewer, note)) return;
+  await closeForNote(id, false);
   await db.clinicalNote.delete({ where: { id } });
   await audit(user.id, "descartar_rascunho", "ClinicalNote", id, { paciente: note.patientId });
   revalidatePath(`/pacientes/${note.patientId}/prontuario`);

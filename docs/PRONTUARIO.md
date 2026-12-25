@@ -24,3 +24,4 @@ Pode ser ligado a um atendimento da agenda (um registro por atendimento) ou avul
 - **Histórico de exames**: audiometria, imitanciometria, BERA, processamento auditivo, avaliações, laudos externos; resultado, conclusão e link do laudo. Corrige só quem lançou.
 - **Dados fictícios**: `npm run demo:criar` também cria anotações assinadas (com diagnóstico/CID) para os atendimentos realizados e exames (internos e externos). Os profissionais fictícios não têm usuário: veja entrando como proprietário.
 - **Diagnósticos e exames compartilhados**: todo profissional do paciente vê todos os diagnósticos (com CID) e todos os exames assinados, inclusive os da psicologia. O sigilo da psicologia vale só para o texto das anotações da sessão e a conduta.
+- **Gravação com IA** (2026-12-22): a sessão gravada vira rascunho, marcado como redigido com IA. Só o profissional assina. Regras em [GRAVACAO-IA.md](GRAVACAO-IA.md).

@@ -67,6 +67,17 @@ run("oportunidades no banco", () => {
     await db.appointment.delete({ where: { id: busy.id } });
   });
 
+  it("horário cancelado mas bloqueado na agenda não é oferecido", async () => {
+    const s = (await freedSlots(14)).find((x) => x.professionalId === ids.pro)!;
+    const startsAt = new Date(`${s.date}T00:00:00-03:00`);
+    startsAt.setTime(startsAt.getTime() + s.minutes * 60e3);
+    const block = await db.scheduleBlock.create({ data: { professionalId: ids.pro, startsAt, endsAt: new Date(startsAt.getTime() + 3600e3), reason: "Reunião", createdByName: "Teste" } });
+    expect((await freedSlots(14)).some((x) => x.professionalId === ids.pro)).toBe(false);
+    await db.scheduleBlock.update({ where: { id: block.id }, data: { removedAt: new Date() } });
+    expect((await freedSlots(14)).some((x) => x.professionalId === ids.pro)).toBe(true);
+    await db.scheduleBlock.delete({ where: { id: block.id } });
+  });
+
   it("avaliação sem tratamento entra; ao marcar contato some por 30 dias", async () => {
     expect((await evaluationsWithoutTreatment()).map((e) => e.patientId)).toContain(ids.avaliou);
     await db.patient.update({ where: { id: ids.avaliou }, data: { outreachAt: new Date() } });

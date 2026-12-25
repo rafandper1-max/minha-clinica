@@ -177,7 +177,7 @@ const ProfessionalSchema = z.object({
   councilNumber: z.string().trim().min(1, "Informe o número do conselho"),
   specialtyId: z.string().min(1, "Escolha a especialidade"),
   color,
-  phone: z.string().optional().transform((v) => (v?.trim() ? normalizePhone(v) : null)).pipe(z.string().min(12, "WhatsApp com DDD, por exemplo (16) 99999-9999").nullable()),
+  phone: z.string().optional().transform((v) => (v?.trim() ? normalizePhone(v) : null)).pipe(z.string().regex(/^55\d{10,11}$/, "WhatsApp do profissional: use DDD e número").nullable()),
   payModel: z.enum(["NENHUM", "POR_HORA", "POR_ATENDIMENTO", "PERCENTUAL"]).default("NENHUM"),
   payRate: z.string().optional().transform((v) => (v?.trim() ? Math.round(parseMoney(v) * 100) : null)).pipe(z.number({ message: "Valor inválido" }).nonnegative("Valor inválido").nullable()),
   payPercent: z.string().optional().transform((v) => (v?.trim() ? Number(v.replace(",", ".")) : null)).pipe(z.number({ message: "Percentual inválido" }).min(0).max(100, "Percentual até 100").nullable()),

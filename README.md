@@ -25,7 +25,7 @@ Primeiro cliente: Instituto de Fonoaudiologia Inayara de Carvalho Curti (Ribeir�
 
 - Login com 7 perfis (Proprietário, Administrador, Secretária, Psicólogo, Fonoaudiólogo, Financeiro, Auditoria)
 - Cadastro de pacientes: dados pessoais, contatos, responsável legal e financeiro, convênio e carteirinha com validade, consentimento LGPD
-- Dados fictícios para demonstração: `npm run demo:criar` / `demo:limpar` (veja docs/DEMONSTRACAO.md)
+- Dados fictícios para demonstração: `npm run demo:criar` / `demo:financeiro` / `demo:limpar` (veja docs/DEMONSTRACAO.md)
 - Busca por nome, CPF, telefone/WhatsApp em qualquer formato ou @instagram (base da identificação automática)
 - Ficha do paciente com observações em destaque, próximos atendimentos, histórico e resumo de faltas
 - Agenda por sala e profissional, sessões semanais recorrentes, **conflitos de sala e de profissional bloqueados no próprio banco**
@@ -56,6 +56,8 @@ tests/                         testes automáticos
 | [docs/PUBLICACAO.md](docs/PUBLICACAO.md) | **Recomendado:** publicar na nuvem (Vercel + Neon, São Paulo), sem servidor |
 | [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md) | Instalar em um servidor, do zero |
 | [docs/NOVO-CLIENTE.md](docs/NOVO-CLIENTE.md) | Replicar para um novo cliente |
+| [docs/WHATSAPP-AUTOMATICO.md](docs/WHATSAPP-AUTOMATICO.md) | Ligar as confirmações e avisos automáticos pela Meta |
+| [docs/GRAVACAO-IA.md](docs/GRAVACAO-IA.md) | Gravar a sessão e gerar o rascunho do prontuário com IA |
 | [docs/OPERACAO.md](docs/OPERACAO.md) | Backup, restauração, atualização, usuários |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Melhorias das próximas fases |
 | [docs/DESENVOLVIMENTO.md](docs/DESENVOLVIMENTO.md) | Rodar e testar localmente |

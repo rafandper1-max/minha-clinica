@@ -13,6 +13,10 @@ import { StatusBadge } from "@/components/status";
 import { addClinicalAddendum, discardClinicalDraft, signClinicalNote } from "../../../actions/clinical";
 import { NoteForm, type NoteFormInitial } from "./note-form";
 import { ExamForm, type ExamInitial } from "./exam-form";
+import { Recorder } from "./recorder";
+import { areaEnabled, areaLabel, consentAllows, signBlock } from "@/lib/recording/policy";
+import { getRecordingSettings } from "@/lib/recording/settings";
+import { latestConsent, purgeOldTranscripts } from "@/lib/recording/service";
 
 export const metadata = { title: "Prontuário" };
 
@@ -129,6 +133,26 @@ export default async function Prontuario({ params, searchParams }: { params: Pro
         conclusion: editingExam.conclusion ?? "", fileUrl: editingExam.fileUrl ?? "", external: editingExam.external,
       }
     : { date: today };
+  // Gravação: só atendimentos de hoje do próprio profissional, sem registro assinado
+  const recCfg = await getRecordingSettings();
+  const council = viewer.council;
+  const canRecord = writer && !!council && areaEnabled(recCfg, council);
+  await purgeOldTranscripts();
+  const recordable = canRecord
+    ? appts.filter((a) => a.professionalId === proId && spDateOf(a.startsAt) === today && !["CANCELADO", "FALTOU", "REAGENDADO"].includes(a.status) && !noteByAppt.get(a.id)?.signedAt)
+    : [];
+  const [consent, recordings] = recordable.length
+    ? await Promise.all([
+        latestConsent(patient.id),
+        db.sessionRecording.findMany({ where: { appointmentId: { in: recordable.map((a) => a.id) } }, include: { _count: { select: { segments: true } } } }),
+      ])
+    : [null, []];
+  const recByAppt = new Map(recordings.map((r) => [r.appointmentId, r]));
+  const consented = !!council && consentAllows(consent, council);
+  // Texto da sessão, só para o autor enquanto o rascunho não é assinado
+  const transcript = editing?.aiAssisted
+    ? await db.recordingSegment.findMany({ where: { recording: { noteId: editing.id, authorId: user.id } }, orderBy: { seq: "asc" }, select: { id: true, text: true } })
+    : [];
   const showNoteForm = writer && (!!editing || !!preAppt || pending.length > 0);
 
   const NoteBody = ({ n }: { n: (typeof notes)[number] }) => (
@@ -137,6 +161,7 @@ export default async function Prontuario({ params, searchParams }: { params: Pro
         <span className="rounded bg-white px-1.5 py-0.5 font-medium">{KIND_LABEL[n.kind]}</span>
         {n.confidential && <span className="rounded bg-violet-50 px-1.5 py-0.5 text-violet-800">sigiloso</span>}
         {!n.signedAt && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">rascunho</span>}
+        {n.aiAssisted && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-800">{n.signedAt ? "redigido com IA e revisado" : "redigido com IA: revise"}</span>}
         <span className="text-gray-400">{n.signedAt ? `assinado por ${n.professional.name} em ${fmtDateTime(n.signedAt)}` : `rascunho salvo em ${fmtDateTime(n.updatedAt)}`}</span>
       </div>
       <p className="mt-1 whitespace-pre-line text-sm">{n.content}</p>
@@ -157,10 +182,12 @@ export default async function Prontuario({ params, searchParams }: { params: Pro
       {canEditNote(viewer, n) && (
         <div className="mt-2 flex flex-wrap gap-1">
           <Link className="btn-ghost" href={`${base}?editar=${n.id}#novo`}>Editar</Link>
-          <form action={signClinicalNote}>
-            <input type="hidden" name="id" value={n.id} />
-            <ConfirmButton className="btn-ghost" message="Assinar este registro? Depois ele não pode ser alterado.">Assinar</ConfirmButton>
-          </form>
+          {!signBlock(n.content) && (
+            <form action={signClinicalNote}>
+              <input type="hidden" name="id" value={n.id} />
+              <ConfirmButton className="btn-ghost" message="Assinar este registro? Depois ele não pode ser alterado.">Assinar</ConfirmButton>
+            </form>
+          )}
           <form action={discardClinicalDraft}>
             <input type="hidden" name="id" value={n.id} />
             <ConfirmButton className="btn-ghost text-red-700" message="Descartar este rascunho?">Descartar</ConfirmButton>
@@ -249,10 +276,31 @@ export default async function Prontuario({ params, searchParams }: { params: Pro
         )}
       </div>
 
+      {recordable.length > 0 && !consented && (
+        <p className="card text-sm text-gray-600">
+          Para gravar a sessão de hoje, registre o termo de gravação para {areaLabel(council!)} na{" "}
+          <Link className="underline" href={`/pacientes/${patient.id}#gravacao`}>ficha do paciente</Link>.
+        </p>
+      )}
+      {consented && recordable.filter((a) => recByAppt.get(a.id)?.status !== "RASCUNHO").map((a) => {
+        const r = recByAppt.get(a.id);
+        const openRec = r && ["GRAVANDO", "FALHOU", "GERANDO"].includes(r.status) && r._count.segments > 0 ? r : null;
+        return (
+          <Recorder key={a.id} appointmentId={a.id} label={`${fmtDateTime(a.startsAt)} · ${a.service.name}`} test={recCfg.mode === "teste"}
+            resumeId={openRec?.id ?? null} resumeCount={openRec?._count.segments ?? 0} failed={openRec?.error ?? null} />
+        );
+      })}
+
       {writer && (
         <details className="card" id="novo" open={showNoteForm}>
           <summary className="h2 mb-0 cursor-pointer">{editing ? `Editar rascunho de ${fmtDay(editing.date)}` : "Novo registro (anotações do atendimento, diagnóstico e conduta)"}</summary>
           <div className="mt-3">
+            {transcript.length > 0 && (
+              <details className="mb-3 rounded border border-gray-200 p-2 text-sm">
+                <summary className="cursor-pointer text-gray-700">Transcrição da sessão, para conferir (é apagada quando você assina)</summary>
+                <div className="mt-2 max-h-80 space-y-2 overflow-y-auto whitespace-pre-line">{transcript.map((t) => <p key={t.id}>{t.text}</p>)}</div>
+              </details>
+            )}
             <NoteForm
               key={editing?.id ?? preAppt ?? "novo"}
               patientId={patient.id}

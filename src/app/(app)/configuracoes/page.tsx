@@ -15,12 +15,20 @@ import { PAY_MODEL_LABEL } from "@/lib/payroll";
 import { KIND_LABEL, SCHEDULABLE_KINDS } from "@/lib/catalog";
 import { CrudTable, type FieldDef } from "./crud-table";
 import { WhatsAppModeForm } from "./whatsapp-mode-form";
-import { getGrowthSettings, getOperationSettings, getWhatsAppMode } from "@/lib/settings";
-import { GrowthSettingsForm } from "./growth-form";
+import { getGrowthSettings, getOperationSettings, getWaitlistRules, getWhatsAppMode } from "@/lib/settings";
 import { OperationForm } from "./operation-form";
 import { PriceTableForm } from "./price-table";
 import { isParticular } from "@/lib/pricing";
+import { GrowthSettingsForm } from "./growth-form";
+import { WaitlistRulesForm } from "./waitlist-form";
+import { AutoMessagesForm } from "./auto-messages-form";
+import { getAutoSettings } from "@/lib/messaging/settings";
+import { missingConfig } from "@/lib/messaging/cloud-api";
+import { META_TEMPLATES } from "@/lib/messaging/policy";
 import { formatPhone } from "@/lib/contacts";
+import { RecordingForm } from "./recording-form";
+import { getRecordingSettings, missingRecordingConfig } from "@/lib/recording/settings";
+import { minutesThisMonth } from "@/lib/recording/service";
 
 export const metadata = { title: "Configurações" };
 
@@ -35,6 +43,7 @@ const TABS = [
   ["operacao", "Agenda e alertas"],
   ["especialidades", "Especialidades"],
   ["mensagens", "Mensagens WhatsApp"],
+  ["gravacao", "Gravação com IA"],
   ["oportunidades", "Oportunidades"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -77,7 +86,8 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       {tab === "operacao" && <OperationForm {...(await getOperationSettings())} />}
       {tab === "especialidades" && <Specialties />}
       {tab === "mensagens" && <Templates />}
-      {tab === "oportunidades" && <GrowthSettingsForm {...(await getGrowthSettings())} />}
+      {tab === "gravacao" && <RecordingForm settings={await getRecordingSettings()} missing={missingRecordingConfig()} usedMinutes={await minutesThisMonth()} />}
+      {tab === "oportunidades" && <div className="space-y-4"><GrowthSettingsForm {...(await getGrowthSettings())} /><WaitlistRulesForm rules={await getWaitlistRules()} /></div>}
     </div>
   );
 }
@@ -150,7 +160,7 @@ async function Professionals({ specOptions }: { specOptions: SpecOpts }) {
         { name: "councilNumber", label: "Número do conselho", required: true },
         { name: "specialtyId", label: "Especialidade", type: "select", options: specOptions, required: true },
         { name: "color", label: "Cor na agenda", type: "color" },
-        { name: "phone", label: "WhatsApp do profissional", placeholder: "(16) 99999-9999", help: "Para a recepção avisar quando o paciente chegar." },
+        { name: "phone", label: "WhatsApp do profissional", placeholder: "(16) 99999-9999", help: "Recebe o aviso de chegada do paciente (automático, se ligado, ou pelo botão da recepção)." },
         {
           name: "payModel", label: "Como é pago", type: "select", required: true,
           options: Object.entries(PAY_MODEL_LABEL).map(([value, label]) => ({ value, label })),
@@ -408,13 +418,14 @@ async function Specialties() {
 }
 
 async function Templates() {
-  const [templates, mode] = await Promise.all([db.messageTemplate.findMany({ orderBy: { name: "asc" } }), getWhatsAppMode()]);
+  const [templates, mode, auto] = await Promise.all([db.messageTemplate.findMany({ orderBy: { name: "asc" } }), getWhatsAppMode(), getAutoSettings()]);
   return (
     <div className="space-y-4">
+    <AutoMessagesForm settings={auto} missing={missingConfig()} templates={Object.entries(META_TEMPLATES).map(([name, t]) => ({ name, body: t.body, footer: t.footer ?? null, buttons: t.buttons.map((b) => b.label) }))} />
     <WhatsAppModeForm mode={mode} />
     <CrudTable
-      title="Mensagens de WhatsApp"
-      description="Textos prontos usados no botão WhatsApp da agenda e da ficha. O sistema abre o WhatsApp de quem clicou com a mensagem preenchida; a pessoa confere e envia. Nada é enviado automaticamente."
+      title="Mensagens enviadas pela recepção"
+      description="Textos prontos usados no botão WhatsApp da agenda e da ficha. O sistema abre o WhatsApp de quem clicou com a mensagem preenchida; a pessoa confere e envia."
       noun="modelo"
       createLabel="+ Novo modelo"
       columns={["Modelo", "Texto"]}

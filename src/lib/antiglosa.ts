@@ -78,7 +78,7 @@ export function checkBilling(i: CheckInput): Issue[] {
   if (!i.price) red("SEM_TABELA", "Serviço sem preço na tabela do convênio");
   else if (i.billedCents !== i.price.priceCents) yellow(`VALOR:${i.billedCents}:${i.price.priceCents}`, `Valor a faturar (${money(i.billedCents)}) diferente da tabela (${money(i.price.priceCents)})`);
   if (i.billedCents <= 0) red("VALOR_ZERO", "Valor a faturar está zerado");
-  if (!i.procedureCode) yellow("SEM_CODIGO", "Serviço sem código de procedimento (TUSS ou do convênio)");
+  if (!i.procedureCode) yellow("SEM_CODIGO", "Serviço sem código de procedimento: preencha uma vez na Tabela de preços");
 
   // Carteirinha
   if (c?.requiresCard) {

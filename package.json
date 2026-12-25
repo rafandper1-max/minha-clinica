@@ -11,10 +11,14 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "demo:criar": "tsx prisma/demo-data.ts",
+    "demo:financeiro": "tsx prisma/demo-data.ts --financeiro",
+    "demo:convenios": "tsx prisma/demo-data.ts --convenios",
     "demo:limpar": "tsx prisma/demo-data.ts --limpar",
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
+    "@aws-sdk/client-transcribe": "^3.1195.0",
     "@prisma/client": "^6.19.3",
     "bcryptjs": "^3.0.3",
     "exceljs": "^4.4.0",
