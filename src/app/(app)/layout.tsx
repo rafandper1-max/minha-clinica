@@ -37,7 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-2.5">
           <Link href="/" className="flex items-center gap-2">
             <BrandMark size={26} />
-            <span className="text-sm font-semibold">{c.nomeCurto}</span>
+            <span className="text-sm font-semibold leading-tight">{c.nomeCurto}</span>
           </Link>
           <TopNav items={items} />
           <div className="ml-auto">

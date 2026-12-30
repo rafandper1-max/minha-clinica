@@ -1035,3 +1035,16 @@ model RecordingSegment {
 
   @@unique([recordingId, seq])
 }
+
+// Agentes de gestão: item que uma pessoa conferiu e tirou da lista, com o motivo.
+// O apontamento em si não é guardado: os agentes conferem os dados na hora. Se o dado mudar (stamp) ou o prazo passar, ele volta.
+model AgentReview {
+  // "<conferência>:<registro>", ex.: "AG_SEM_DESFECHO:<id do atendimento>"
+  key        String    @id
+  stamp      String
+  note       String
+  byName     String
+  reviewedAt DateTime  @default(now())
+  // null = não volta mais, a não ser que o dado mude
+  until      DateTime?
+}

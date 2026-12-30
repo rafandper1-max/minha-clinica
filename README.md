@@ -59,6 +59,7 @@ tests/                         testes automáticos
 | [docs/WHATSAPP-AUTOMATICO.md](docs/WHATSAPP-AUTOMATICO.md) | Ligar as confirmações e avisos automáticos pela Meta |
 | [docs/GRAVACAO-IA.md](docs/GRAVACAO-IA.md) | Gravar a sessão e gerar o rascunho do prontuário com IA |
 | [docs/SECRETARIA-VIRTUAL.md](docs/SECRETARIA-VIRTUAL.md) | O que a secretária virtual responde sozinha, como testar e ligar |
+| [docs/AGENTES.md](docs/AGENTES.md) | Os agentes que conferem financeiro, convênios, agenda e satisfação |
 | [docs/OPERACAO.md](docs/OPERACAO.md) | Backup, restauração, atualização, usuários |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Melhorias das próximas fases |
 | [docs/DESENVOLVIMENTO.md](docs/DESENVOLVIMENTO.md) | Rodar e testar localmente |

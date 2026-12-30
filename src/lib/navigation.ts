@@ -1,5 +1,6 @@
 import type { Role } from "@prisma/client";
 import { can, canSchedule } from "./permissions";
+import { agentsFor } from "./agents/catalog";
 
 /**
  * Menu do sistema, agrupado por assunto. Cada item do topo pode ter abas (sub-páginas):
@@ -47,6 +48,7 @@ export function navItems(who: Who): NavItem[] {
   return [
     { key: "hoje", href: "/", label: "Hoje", match: ["/"] },
     ...(can(role, "dashboard:read") ? [{ key: "painel", href: "/painel", label: "Painel", match: ["/painel"] }] : []),
+    ...(agentsFor(role).length ? [{ key: "agentes", href: "/agentes", label: "Agentes", match: ["/agentes"] }] : []),
     ...(agenda.length ? [{ key: "agenda", href: agenda[0].href, label: "Agenda", tabs: agenda, match: agenda.map((t) => t.href) }] : []),
     ...(who.professionalActive ? [{ key: "meus-pacientes", href: "/meus-pacientes", label: "Meus pacientes", match: ["/meus-pacientes"] }] : []),
     { key: "pacientes", href: "/pacientes", label: "Pacientes", match: ["/pacientes", "/importar"] },
