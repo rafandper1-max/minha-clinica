@@ -60,6 +60,7 @@ Guia: [OPERACAO-DIARIA.md](OPERACAO-DIARIA.md)
 - [x] Aviso de chegada que só some ao iniciar o atendimento, com som por profissional
 - [x] Tabela de preços e regras contratuais por convênio (base da conciliação e da antiglosa)
 - [x] Saldo de pacotes em verde, amarelo e vermelho
+- [x] Agentes de gestão: dez conferências diárias de financeiro, convênios, agenda, satisfação, cadastro e segurança ([AGENTES.md](AGENTES.md))
 
 ## Plano 2027
 

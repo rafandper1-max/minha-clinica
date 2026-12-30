@@ -17,6 +17,7 @@ import { REPLY_LABEL } from "@/lib/patient-reply";
 import { markReplyHandled } from "./actions/appointments";
 import { clinicalViewer, needsNote } from "@/lib/clinical";
 import { addDays } from "@/lib/format";
+import { AgentsStrip } from "@/components/agents-strip";
 
 export const metadata = { title: "Hoje" };
 
@@ -116,6 +117,8 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<{ n
           </div>
         ))}
       </div>
+
+      <AgentsStrip role={user.role} />
 
       {proId && noNote.length > 0 && (
         <div className="card" style={{ borderColor: "#f59e0b" }}>

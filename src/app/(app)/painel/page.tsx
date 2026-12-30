@@ -5,6 +5,7 @@ import { brl, todaySP } from "@/lib/format";
 import { addMonths } from "@/lib/money";
 import { MONTHS, WEEKDAY_SHORT, weekday } from "@/lib/calendar";
 import { ownerDashboard } from "@/lib/dashboard";
+import { AgentsStrip } from "@/components/agents-strip";
 
 export const metadata = { title: "Painel" };
 
@@ -65,6 +66,8 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
           <a className="btn" style={{ background: "#16a34a" }} href={`https://wa.me/?text=${encodeURIComponent(resumo)}`} target="_blank" rel="noreferrer">Mandar resumo no WhatsApp</a>
         </div>
       </div>
+
+      <AgentsStrip role={user.role} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Kpi label="Recebido no mês" value={brl(d.money.received)} hint={`a receber: ${brl(d.money.toReceive)}`} href="/financeiro?aba=fluxo" />
